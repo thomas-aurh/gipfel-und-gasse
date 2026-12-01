@@ -11,8 +11,8 @@ Gepflegt beim Session-Abschluss (Skill `projekt-abschluss`).
   Rückblick: Touren im Zeitraum je Tag, Summen, Gipfel, Fotos und Einträge, Grenzen 30 Gipfel und 40 Tage),
   Java `OrtLinkTest` (Host `anker`, nur in GitHub Actions), Klicktest (Rückfrage, Liste und Tagebuch-Reise, zweites Öffnen,
   Merkliste, ungültige Nutzlast still, Abbrechen, Zurück-Taste, Adressen für Web, Android-Browser und App), Rückfrage und
-  Liste am Telefon als Bild angesehen. Nicht geprüft: nicht am Pixel; nicht mit der echten Zenithora-Seite (wird
-  gleichzeitig nach demselben Format gebaut); ob `zenithora://einfall/…` aus der App heraus Zenithora öffnet und der
+  Liste am Telefon als Bild angesehen. Kreuzprobe mit dem Zenithora-Bau (zenithora #11): Reise aus Zenithora wird gelesen, Rückblick und Einfall
+  kommen dort an. Nicht geprüft: nicht am Pixel; ob `zenithora://einfall/…` aus der App heraus Zenithora öffnet und der
   Rückfall nach 1,5 s die Web-Seite im Browser öffnet; ob der `intent://`-Link im Chrome auf Android ohne Zenithora-App
   auf die Web-Seite fällt; Unterkunft-Suche mit echtem Photon (die erste Fundstelle wird genommen, kann danebenliegen).
   Rückblick: im Klicktest nur im Android-Browser (intent-Link) samt Knopf am Telefon als Bild; nicht mit echten
@@ -440,7 +440,7 @@ Gepflegt beim Session-Abschluss (Skill `projekt-abschluss`).
 
 ## Erledigt
 
-- **01.12. (PR #134)** Übergabe mit Zenithora: `#reise-…` und `#ziele-…` nach Rückfrage in Reiseziele und Reisetagebuch,
+- **01.12. (PR #134, Bau 339)** Übergabe mit Zenithora: `#reise-…` und `#ziele-…` nach Rückfrage in Reiseziele und Reisetagebuch,
   derselbe Link zweimal legt nichts doppelt an; „✦ An Zenithora“ im Info-Fenster, im Fenster eines Reiseziels und in der
   Liste; Android nimmt `gipfelundgasse://anker/<anker>` an (Intent-Filter, `OrtLink.anker`). Nach der Reise meldet
   „↩ An Zenithora melden“ an einer Tagebuch-Reise aus Zenithora den Rückblick (`#rueckblick-…`, `rueckblickNutzlast`).
