@@ -5,6 +5,14 @@ Gepflegt beim Session-Abschluss (Skill `projekt-abschluss`).
 
 ## Offen
 
+- **Übergabe mit Zenithora (01.12., PR #NR):** Reise und Merkliste aus Zenithora herein, „✦ An Zenithora“ hinaus. Geprüft:
+  Einheitstests (Lesen der Nutzlast, Abgleich ohne Doppeltes, Herkunft in Speicher und Sicherung, Einfall-Adressen),
+  Java `OrtLinkTest` (Host `anker`, nur in GitHub Actions), Klicktest (Rückfrage, Liste und Tagebuch-Reise, zweites Öffnen,
+  Merkliste, ungültige Nutzlast still, Abbrechen, Zurück-Taste, Adressen für Web, Android-Browser und App), Rückfrage und
+  Liste am Telefon als Bild angesehen. Nicht geprüft: nicht am Pixel; nicht mit der echten Zenithora-Seite (wird
+  gleichzeitig nach demselben Format gebaut); ob `zenithora://einfall/…` aus der App heraus Zenithora öffnet und der
+  Rückfall nach 1,5 s die Web-Seite im Browser öffnet; ob der `intent://`-Link im Chrome auf Android ohne Zenithora-App
+  auf die Web-Seite fällt; Unterkunft-Suche mit echtem Photon (die erste Fundstelle wird genommen, kann danebenliegen).
 - **Hinweise an die Uhr (24.11., PRs #130 und #131, Stufe 1 für die Pixel Watch 5):** Thomas testet, sobald die Uhr da
   ist. Geprüft: Java-Einheitstests `uhrText` und `uhrPfeil`, Klicktest (Schalter nur in der App, geht an den Dienst,
   bleibt gespeichert), Bau 328 auf der Download-Seite gemessen. Nicht geprüft, erst mit Uhr und Pixel: ob die Uhr
@@ -197,6 +205,17 @@ Gepflegt beim Session-Abschluss (Skill `projekt-abschluss`).
   Paket aktualisieren (Menü › Offline-Karten) und „Stand …“ in einem Ort-Fenster ohne Netz.
 
 ## Entscheidungen
+
+- **Übergabe mit Zenithora über Anker** (01.12., Format mit Zenithora abgestimmt, steht in `web/README.md`): Nutzlast als
+  JSON → UTF-8 → base64url ohne `=`, `v: 1`, streng geprüft; `#reise-…` und `#ziele-…` herein, `#einfall-…` hinaus. Anker
+  statt eigener Pfade, weil die Web-App eine einzige Datei auf GitHub Pages ist (keine Pfade, kein Server; der Anker geht
+  nie ans Netz) und weil Start und `hashchange` Ort- und Tour-Link schon so lesen; die Android-App braucht dafür nur einen
+  allgemeinen Link `gipfelundgasse://anker/<anker>` statt je Art eines Intent-Filters. Erst Rückfrage, dann anlegen (ein
+  fremder Link schreibt nichts von selbst). Herkunft `zenithora:<Kennung>` an Liste, Zielen und Tagebuch-Reise, damit ein
+  zweites Öffnen abgleicht statt doppelt anlegt; Ziele werden nach Namen zugeordnet, von Hand dazugelegte und besuchte
+  bleiben. Eine Tagebuch-Reise braucht von und bis: ohne Zeitraum keine Reise (nur die Liste). Eine Unterkunft ohne
+  gefundenen Ort bleibt als Text an der Liste (Ziele brauchen Koordinaten). Verworfen: `confirm()` (sieht in der App
+  fremd aus, im Klicktest nicht anzusehen).
 
 - **Uhr über weitergegebene Mitteilungen, keine eigene Wear-OS-App** (24.11.): Wear OS hat keine WebView, die App läuft
   dort nicht; die dauerhafte Mitteilung gibt Android nie an die Uhr weiter. Darum kurze, wegwischbare Mitteilungen im
@@ -414,6 +433,9 @@ Gepflegt beim Session-Abschluss (Skill `projekt-abschluss`).
 
 ## Erledigt
 
+- **01.12. (PR #NR)** Übergabe mit Zenithora: `#reise-…` und `#ziele-…` nach Rückfrage in Reiseziele und Reisetagebuch,
+  derselbe Link zweimal legt nichts doppelt an; „✦ An Zenithora“ im Info-Fenster, im Fenster eines Reiseziels und in der
+  Liste; Android nimmt `gipfelundgasse://anker/<anker>` an (Intent-Filter, `OrtLink.anker`).
 - **01.12. (PR #132, Bau 333)** Ort-Link von außen öffnet die App: Intent-Filter `gipfelundgasse://ort`, `OrtLink.java`
   prüft den Pfad, `MainActivity` setzt den Anker `#ort-…`, sobald die Oberfläche steht (auch beim Kaltstart).
   Thomas am 01.12. am Handy: der Sprung aus Zenithora funktioniert.

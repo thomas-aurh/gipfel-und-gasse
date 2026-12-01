@@ -113,6 +113,65 @@ pruef('Ort-Link ohne Namen', JSON.stringify(R.ortLinkLesen('#ort-47.75_11.37')) 
 pruef('Ort-Link Unsinn', R.ortLinkLesen('#ort-99_1') === null && R.ortLinkLesen('#ort-47_200') === null && R.ortLinkLesen('#ort-abc') === null &&
   R.ortLinkLesen('#tour-wandern-47_11') === null && R.ortLinkLesen('#ort-47.7_11.3~%E0%A4%A') !== null && R.ortLinkLesen('#ort-47.7_11.3~%E0%A4%A').name === '');
 
+// Übergabe mit Zenithora: base64url (wie das Format: ohne „=“, nur A-Z a-z 0-9 - _), Anker #reise-/#ziele- streng lesen
+const b64 = R.b64urlKodieren({ t: 'Soča ✦ ?>>' });
+pruef('base64url: Zeichen und hin und zurück', /^[A-Za-z0-9_-]+$/.test(b64) && R.b64urlLesen(b64).t === 'Soča ✦ ?>>', b64);
+pruef('base64url: gleich wie btoa-Weg des Formats', R.b64urlKodieren({ a: 1 }) === 'eyJhIjoxfQ');
+pruef('base64url: Unsinn ist null', R.b64urlLesen('a=b') === null && R.b64urlLesen('') === null && R.b64urlLesen('x'.repeat(8001)) === null && R.b64urlLesen('_w') === null && R.b64urlLesen('YWJj') === null);
+const ueReise = { v: 1, quelle: 'zenithora', id: 'reise_1', titel: 'Seen-Reise', von: '2027-08-14', bis: '2027-08-24',
+  ziele: [{ name: 'See A', lat: 46.28, lon: 13.88, notiz: 'n'.repeat(500), link: 'https://beispiel.example/a' }, { name: 'Ohne Ort' }, { name: 'Tal B', lat: 46.2, lon: 13.6, link: 'http://unsicher.example' }],
+  unterkunft: { name: 'Ferienwohnung', adresse: 'Musterweg 1, Ort' }, unbekannt: 'egal' };
+const ur = R.uebergabeLesen('#reise-' + R.b64urlKodieren(ueReise));
+pruef('Übergabe Reise: gelesen, Ziel ohne Ort weg, Notiz gekürzt, Link nur https', ur && ur.art === 'reise' && ur.quelle === 'zenithora:reise_1' && ur.titel === 'Seen-Reise' &&
+  ur.von === '2027-08-14' && ur.bis === '2027-08-24' && ur.ziele.length === 2 && ur.ziele[0].notiz.length === 400 && ur.ziele[0].link === 'https://beispiel.example/a' && ur.ziele[1].link === '' &&
+  ur.unterkunft.name === 'Ferienwohnung' && ur.unterkunft.lat === undefined, ur);
+const urMit = R.uebergabeLesen('reise-' + R.b64urlKodieren(Object.assign({}, ueReise, { von: '2027-02-30', bis: '2027-08-24', unterkunft: { name: 'FW', lat: 46.27, lon: 13.89 } })));
+pruef('Übergabe Reise: ungültiger Tag fällt weg (ein Tag gilt für beide), Unterkunft mit Ort', urMit && urMit.von === '2027-08-24' && urMit.bis === '2027-08-24' && urMit.unterkunft.lat === 46.27, urMit);
+const urOhne = R.uebergabeLesen('#reise-' + R.b64urlKodieren({ v: 1, quelle: 'zenithora', id: 'x', titel: 'T', von: '2027-08-24', bis: '2027-08-14' }));
+pruef('Übergabe Reise: von nach bis gilt als kein Zeitraum, ohne Ziele leer', urOhne && urOhne.von === '' && urOhne.bis === '' && urOhne.ziele.length === 0 && !urOhne.unterkunft, urOhne);
+const ueKaputt = o => R.uebergabeLesen('#reise-' + R.b64urlKodieren(Object.assign({}, ueReise, o)));
+pruef('Übergabe: falsche Fassung, Quelle, Kennung, Titel, zu viele Ziele sind null', ueKaputt({ v: 2 }) === null && ueKaputt({ quelle: 'anders' }) === null && ueKaputt({ id: 'a b' }) === null &&
+  ueKaputt({ id: 'x'.repeat(41) }) === null && ueKaputt({ titel: '  ' }) === null && ueKaputt({ ziele: 'x' }) === null &&
+  ueKaputt({ ziele: Array.from({ length: 41 }, () => ({ name: 'Z', lat: 47, lon: 11 })) }) === null);
+pruef('Übergabe: Unsinn im Anker ist null', R.uebergabeLesen('#reise-!!') === null && R.uebergabeLesen('#reise-' + R.b64urlKodieren([1])) === null &&
+  R.uebergabeLesen('#reise-e30') === null && R.uebergabeLesen('#tour-' + R.b64urlKodieren(ueReise)) === null && R.uebergabeLesen('#reise-' + R.b64urlKodieren(ueReise) + '=') === null);
+pruef('Übergabe: Koordinaten außerhalb und Text als Zahl fallen weg', R.uebergabeLesen('#ziele-' + R.b64urlKodieren({ v: 1, quelle: 'zenithora', id: 'merkliste',
+  ziele: [{ name: 'A', lat: 91, lon: 11 }, { name: 'B', lat: '47', lon: 11 }, { name: 7, lat: 47, lon: 11 }, { name: 'C<b>', lat: 47, lon: 11 }] })).ziele.map(z => z.name).join() === 'C<b>');
+const ueZl = R.uebergabeLesen('#ziele-' + R.b64urlKodieren({ v: 1, quelle: 'zenithora', id: 'merkliste', ziele: [{ name: 'X', lat: 47, lon: 11 }] }));
+pruef('Übergabe Merkliste: Name der Liste mit Vorgabe', ueZl && ueZl.art === 'ziele' && ueZl.titel === 'Zenithora – Merkliste' && ueZl.quelle === 'zenithora:merkliste', ueZl);
+// Abgleich: zweimal derselbe Link legt nichts doppelt an; von Hand dazugelegte und besuchte Ziele bleiben
+let zaehlerId = 0;
+const neueId = () => 'id' + (++zaehlerId);
+const ueD = { listen: [{ id: 'eigen', name: 'Meine Ziele' }], ziele: [] };
+const ueA1 = R.uebergabeZiele(ueD, ur, ur.ziele.concat([{ name: 'FW', lat: 46.27, lon: 13.89, notiz: 'Musterweg 1', stich: ['Unterkunft'] }]), 'geplant', neueId, 'jetzt');
+pruef('Abgleich: neue Liste mit Herkunft, Ziele geplant, Unterkunft mit Stichwort', ueA1.neuListe && ueA1.dazu === 3 && ueD.listen.length === 2 && ueD.listen[1].quelle === 'zenithora:reise_1' &&
+  ueD.ziele.every(z => z.stand === 'geplant' && z.quelle === 'zenithora:reise_1' && z.liste === ueA1.liste.id) && ueD.ziele[2].stich.join() === 'Unterkunft', ueD);
+ueD.ziele.push({ id: 'hand', liste: ueA1.liste.id, name: 'Von Hand', lat: 46, lon: 13, stich: [], stand: 'idee' });
+ueD.ziele[1].stand = 'besucht';
+const ueA2 = R.uebergabeZiele(ueD, Object.assign({}, ur, { titel: 'Seen-Reise 2' }), [{ name: 'see a', lat: 46.3, lon: 13.9, notiz: 'neu' }], 'geplant', neueId, 'jetzt');
+pruef('Abgleich: zweites Mal dieselbe Liste, nach Namen aktualisiert, fehlende weg, besuchte und von Hand bleiben', !ueA2.neuListe && ueA2.liste.id === ueA1.liste.id && ueA2.liste.name === 'Seen-Reise 2' &&
+  ueA2.dazu === 0 && ueA2.aktualisiert === 1 && ueA2.weg === 1 && ueD.listen.length === 2 && ueD.ziele.length === 3 && ueD.ziele[0].lat === 46.3 && ueD.ziele[0].notiz === 'neu' &&
+  ueD.ziele.some(z => z.id === 'hand') && ueD.ziele.some(z => z.stand === 'besucht'), ueD);
+const zdGeprueft = R.zielePruefen(ueD);
+pruef('Abgleich: Herkunft und Stichwort Unterkunft überstehen die Prüfung (Speicher, Sicherung)', zdGeprueft.listen[1].quelle === 'zenithora:reise_1' && zdGeprueft.ziele[0].quelle === 'zenithora:reise_1' &&
+  R.zielePruefen({ listen: [{ id: 'l', name: 'L', quelle: 'böse<script>', unterkunft: 'FW, Musterweg 1' }], ziele: [{ id: 'z', liste: 'l', name: 'U', lat: 47, lon: 11, stich: ['Unterkunft'], quelle: 'x y' }] })
+    .ziele[0].stich.join() === 'Unterkunft');
+const zpQ = R.zielePruefen({ listen: [{ id: 'l', name: 'L', quelle: 'böse<script>', unterkunft: 'FW, Musterweg 1' }], ziele: [{ id: 'z', liste: 'l', name: 'U', lat: 47, lon: 11, quelle: 'x y' }] });
+pruef('Abgleich: falsche Herkunft fällt weg, Unterkunft als Text bleibt', !zpQ.listen[0].quelle && zpQ.listen[0].unterkunft === 'FW, Musterweg 1' && zpQ.ziele[0].quelle === '', zpQ);
+const tbd = { reisen: [], eintraege: [] };
+const ueT1 = R.uebergabeTagebuch(tbd, ur, () => 'r1'), ueT2 = R.uebergabeTagebuch(tbd, ur, () => 'r2');
+pruef('Tagebuch: Reise einmal angelegt, zweites Mal dieselbe', ueT1.neu && !ueT2.neu && ueT2.reise.id === 'r1' && tbd.reisen.length === 1 && tbd.reisen[0].von === '2027-08-14' && tbd.reisen[0].quelle === 'zenithora:reise_1');
+pruef('Tagebuch: ohne Zeitraum keine Reise', R.uebergabeTagebuch({ reisen: [] }, urOhne, () => 'r') === null);
+pruef('Tagebuch: Herkunft übersteht die Prüfung der Sicherung', R.tagebuchPruefen(tbd).reisen[0].quelle === 'zenithora:reise_1' &&
+  R.tagebuchPruefen({ reisen: [{ id: 'r', name: 'R', von: '2027-01-01', bis: '2027-01-02', quelle: '<x>' }], eintraege: [] }).reisen[0].quelle === undefined);
+// Einfall an Zenithora
+const ef = R.einfallNutzlast({ titel: '  Gipfel\nKreuz ', lat: 47.612345678, lon: 11.3, notiz: 'Aussichtspunkt', link: 'javascript:alert(1)' });
+pruef('Einfall: Nutzlast gekürzt und ohne fremden Link', JSON.stringify(ef) === JSON.stringify({ v: 1, quelle: 'gipfelundgasse', titel: 'Gipfel Kreuz', lat: 47.61235, lon: 11.3, notiz: 'Aussichtspunkt' }), ef);
+const efA = R.zenithoraAdressen(ef), efT = R.b64urlKodieren(ef);
+pruef('Einfall: Web, App-Schema und intent-Link', efA.web === 'https://thomas-aurh.github.io/zenithora/#einfall-' + efT && efA.app === 'zenithora://einfall/' + efT &&
+  efA.intent === 'intent://einfall/' + efT + '#Intent;scheme=zenithora;package=io.github.thomasaurh.zenithora;S.browser_fallback_url=' + encodeURIComponent(efA.web) + ';end' &&
+  JSON.stringify(R.b64urlLesen(efA.web.split('#einfall-')[1])) === JSON.stringify(ef), efA);
+
 // Overpass
 const q = R.overpassAbfrage(ges.pts, 300);
 pruef('Overpass-Abfrage', q.startsWith('[out:json]') && q.includes('around:300,47.75000,11.37000') && q.includes('alpine_hut'));

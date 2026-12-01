@@ -38,6 +38,16 @@
     <button class="knopf haupt" id="bKreuzSetzen">📍 Punkt hier</button>
   </div>
 
+  <!-- Rückfrage über allem, z. B. „Reise aus Zenithora übernehmen?“ (80-start.js rueckfrage) -->
+  <div id="rueckfrage" hidden role="dialog" aria-modal="true" aria-labelledby="rfTitel" aria-describedby="rfText">
+    <div class="rf-karte">
+      <h3 id="rfTitel"></h3>
+      <p id="rfText"></p>
+      <ul id="rfListe"></ul>
+      <div class="knopfreihe"><button type="button" class="knopf haupt" id="rfJa">Übernehmen</button><button type="button" class="knopf" id="rfNein">Abbrechen</button></div>
+    </div>
+  </div>
+
   <!-- Foto aus dem Reisetagebuch groß (über allem, darum nicht im Blatt) -->
   <div id="tbBild" hidden role="dialog" aria-modal="true" aria-label="Foto"><img alt="Foto"><button type="button" id="tbBildZu" aria-label="Foto schließen">✕</button><button type="button" id="tbBildTeilen" aria-label="Foto teilen">📤 Teilen</button>
     <!-- beim Blättern durch alle Fotos (Ich › Fotos): vor, zurück und wohin das Foto gehört -->

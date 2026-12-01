@@ -370,6 +370,14 @@ $('tbReiseForm').onsubmit = ev => {
   if (!tagebuchSchreiben(d)) return;
   reiseZeigen(id || d.reisen[d.reisen.length - 1].id);
 };
+// Reise aus Zenithora (#reise-…): anlegen, wenn es noch keine aus derselben Zenithora-Reise gibt; { reise, neu } oder null
+function tagebuchUebernehmen(ue) {
+  const d = tagebuchLesen(), erg = R.uebergabeTagebuch(d, ue, () => 'r' + tbId());
+  if (!erg || !erg.neu) return erg;
+  if (!tagebuchSchreiben(d)) return null;
+  if (typeof seite !== 'undefined' && seite === 'tagebuch' && TB.ansicht === 'liste') tagebuchZeigen();
+  return erg;
+}
 $('tbZurueck').onclick = () => { TB.reise = null; TB.ansicht = 'liste'; tagebuchZeigen(); };
 $('tbReiseLoeschen').onclick = async () => {
   const b = $('tbReiseLoeschen');

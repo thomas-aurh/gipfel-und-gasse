@@ -94,6 +94,8 @@ function zieleZeigen() {
   const alle = d.ziele.filter(z => !ZL.liste || z.liste === ZL.liste).length;
   $('zlStatus').textContent = alle ? (liste.length === alle ? alle + ' Ziele' : liste.length + ' von ' + alle + ' Zielen') + (ord === 'nah' ? ', Entfernung ' + bezug.text : '') + '.'
     : 'Noch keine Ziele in dieser Liste. „＋ Ziel“ oder „📂 Datei laden“ (eine Zeile je Ziel, CSV, GPX, KML aus Google My Maps, GeoJSON).';
+  const gewaehlt = d.listen.find(l => l.id === ZL.liste);
+  if (gewaehlt && gewaehlt.unterkunft) $('zlStatus').textContent += ' 🏠 Unterkunft (ohne Ort auf der Karte): ' + gewaehlt.unterkunft;
   const listen = Object.fromEntries(d.listen.map(l => [l.id, l.name]));
   const ul = $('zlZiele');
   ul.innerHTML = '';
@@ -105,6 +107,7 @@ function zieleZeigen() {
     li.onclick = () => zielAufKarte(z.id);
     const [bb, bl] = li.querySelectorAll('button');
     bb.onclick = ev => { ev.stopPropagation(); zielForm(z.id); };
+    bb.before(zenithoraKnopf({ titel: z.name, lat: z.lat, lon: z.lon, notiz: z.notiz, link: z.link }, 'zl-zt', '✦'));
     bl.onclick = ev => {
       ev.stopPropagation();
       if (!bl.dataset.sicher) { bl.dataset.sicher = '1'; bl.textContent = 'Löschen?'; setTimeout(() => { if (bl.isConnected) { delete bl.dataset.sicher; bl.textContent = '🗑'; } }, 4000); return; }
@@ -252,6 +255,7 @@ function zielPopup(z, liste, lage) {
     reiter('entdecken'); wetterLaden(true);
   });
   knopf('✏️', () => { karte.closePopup(); zielForm(z.id); });
+  f.appendChild(zenithoraKnopf({ titel: z.name, lat: z.lat, lon: z.lon, notiz: z.notiz, link: z.link }));
   box.appendChild(f);
   // Wikipedia, wenn das Ziel aus dem Info-Fenster kam (Merkmale aus OpenStreetMap)
   if (z.wikipedia || z.wikidata) wikiAnhaengen(box, { wikipedia: z.wikipedia, wikidata: z.wikidata }, lage);
@@ -360,6 +364,50 @@ function zieleEinlesen(text) {
   // auch eine leere Liste aus der Sicherung kommt mit
   if (!dazu.length && !neueListen.length) return 0;
   return zieleSchreibenSp(d) ? dazu.length : 0;
+}
+
+// ---------- Übergabe aus Zenithora (#reise-…, #ziele-…; Rückfrage und Ablauf in 80-start.js) ----------
+// ue aus R.uebergabeLesen, unterkunft schon mit Ort (oder null); legt die Liste an bzw. gleicht die Liste derselben Herkunft ab
+function zieleUebernehmen(ue, unterkunft) {
+  const d = zieleLesenSp(), ziele = ue.ziele.slice();
+  if (unterkunft) ziele.push({ name: unterkunft.name, lat: unterkunft.lat, lon: unterkunft.lon, notiz: unterkunft.adresse || '', link: '', stich: ['Unterkunft'] });
+  const erg = R.uebergabeZiele(d, ue, ziele, ue.art === 'reise' ? 'geplant' : 'idee', zlId, new Date().toISOString());
+  // Unterkunft ohne Ort (nicht gefunden): nur als Text an der Liste
+  if (ue.unterkunft && !unterkunft) erg.liste.unterkunft = [ue.unterkunft.name, ue.unterkunft.adresse].filter((x, i, a) => x && a.indexOf(x) === i).join(', ');
+  else delete erg.liste.unterkunft;
+  if (!zieleSchreibenSp(R.zielePruefen(d))) return null;
+  ZL.liste = erg.liste.id; SPEICHER.schreiben('zielListe', ZL.liste);
+  return erg;
+}
+
+// ---------- Einfall an Zenithora: Ort als Nutzlast, App öffnen (sonst Web-Seite) ----------
+// Öffnen über window.gugOeffne(url, art), damit der Klicktest die Adresse sehen kann; art: 'app', 'intent' oder 'web'
+function zenithoraOeffnen(url, art) {
+  if (typeof window.gugOeffne === 'function') { window.gugOeffne(url, art); return; }
+  if (art === 'web') window.open(url, '_blank', 'noopener'); else location.href = url;
+}
+function anZenithora(o) {
+  const a = R.zenithoraAdressen(R.einfallNutzlast(o));
+  if (NATIV) {
+    // App-Schema; geht Gipfel & Gasse nicht binnen 1,5 s in den Hintergrund (Zenithora fehlt), die Web-Seite
+    let weg = false;
+    const merk = () => { if (document.visibilityState === 'hidden') weg = true; };
+    document.addEventListener('visibilitychange', merk);
+    zenithoraOeffnen(a.app, 'app');
+    setTimeout(() => {
+      document.removeEventListener('visibilitychange', merk);
+      if (!weg && document.visibilityState === 'visible') zenithoraOeffnen(a.web, 'web');
+    }, 1500);
+  } else if (/Android/i.test(navigator.userAgent)) zenithoraOeffnen(a.intent, 'intent');
+  else zenithoraOeffnen(a.web, 'web');
+}
+function zenithoraKnopf(o, klasse, text) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = klasse || 'popup-knopf'; b.textContent = text || '✦ An Zenithora';
+  b.title = 'An Zenithora: als Einfall an den Urlaubsplaner geben';
+  b.setAttribute('aria-label', 'An Zenithora');
+  b.onclick = ev => { ev.stopPropagation(); anZenithora(o); };
+  return b;
 }
 
 // ---------- Weitergeben: Liste als GPX ----------
