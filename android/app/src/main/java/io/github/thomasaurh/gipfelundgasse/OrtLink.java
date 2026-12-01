@@ -6,7 +6,7 @@ import java.util.regex.Pattern;
  *  Wird zum Anker #ort-<lat>_<lon>~<Name>, den die Web-Oberfläche schon versteht (00-rechnen.js ortLinkLesen). */
 final class OrtLink {
     // Name nur in URL-kodierter Form (encodeURIComponent): Buchstaben, Ziffern, %XX und - _ . ! ~ * ' ( )
-    private static final Pattern PFAD = Pattern.compile("^/(-?\d{1,2}(?:\.\d+)?_-?\d{1,3}(?:\.\d+)?(?:~[A-Za-z0-9%._~!*'()-]{1,600})?)$");
+    private static final Pattern PFAD = Pattern.compile("^/(-?\\d{1,2}(?:\\.\\d+)?_-?\\d{1,3}(?:\\.\\d+)?(?:~[A-Za-z0-9%._~!*'()-]{1,600})?)$");
 
     private OrtLink() {}
 
