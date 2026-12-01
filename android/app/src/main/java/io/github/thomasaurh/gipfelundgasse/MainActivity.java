@@ -1,8 +1,13 @@
 package io.github.thomasaurh.gipfelundgasse;
 
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
+import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
     @Override
@@ -24,5 +29,30 @@ public class MainActivity extends BridgeActivity {
                 });
             }
         });
+        ortLinkAus(getIntent());
+    }
+
+    // App läuft schon (singleTask): der Ort-Link kommt hier an
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        ortLinkAus(intent);
+    }
+
+    // Ort-Link (gipfelundgasse://ort/…) an die Oberfläche geben: sie öffnet bei einem neuen Anker #ort-… die Karte dort.
+    // Beim Kaltstart ist die Seite noch nicht geladen; darum warten, bis die App-Teile stehen (window.gugZurueck).
+    private void ortLinkAus(Intent intent) {
+        Uri u = intent == null ? null : intent.getData();
+        if (u == null) return;
+        String anker = OrtLink.anker(u.getScheme(), u.getHost(), u.getEncodedPath());
+        if (anker == null) return;
+        String js = "(window.gugZurueck && document.readyState === 'complete') ? (location.hash = " + JSONObject.quote(anker) + ", 'ok') : 'warte'";
+        Handler h = new Handler(Looper.getMainLooper());
+        Runnable[] versuch = new Runnable[1];
+        int[] n = { 0 };
+        versuch[0] = () -> getBridge().getWebView().evaluateJavascript(js, wert -> {
+            if (!"\"ok\"".equals(wert) && ++n[0] < 60) h.postDelayed(versuch[0], 250);
+        });
+        h.post(versuch[0]);
     }
 }
