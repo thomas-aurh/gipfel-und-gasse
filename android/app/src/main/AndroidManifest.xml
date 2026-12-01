@@ -22,6 +22,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Ort-Link von außen, z. B. aus Zenithora: gipfelundgasse://ort/<lat>_<lon>~<Name> öffnet die Karte dort -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="gipfelundgasse" android:host="ort" />
+            </intent-filter>
+
         </activity>
 
         <!-- Navigation und Aufzeichnung bei gesperrtem Bildschirm -->

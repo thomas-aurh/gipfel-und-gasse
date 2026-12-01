@@ -5,6 +5,9 @@ Gepflegt beim Session-Abschluss (Skill `projekt-abschluss`).
 
 ## Offen
 
+- **Ort-Link in die App (01.12.):** `gipfelundgasse://ort/…` öffnet die Android-App am Ort (Aufruf aus Zenithora).
+  Geprüft: Java-Einheitstest `OrtLinkTest`, Bau in GitHub Actions. Nicht geprüft auf dem Pixel: Kaltstart (App war
+  zu) und App im Hintergrund, jeweils aus Zenithora heraus.
 - **Hinweise an die Uhr (24.11., PRs #130 und #131, Stufe 1 für die Pixel Watch 5):** Thomas testet, sobald die Uhr da
   ist. Geprüft: Java-Einheitstests `uhrText` und `uhrPfeil`, Klicktest (Schalter nur in der App, geht an den Dienst,
   bleibt gespeichert), Bau 328 auf der Download-Seite gemessen. Nicht geprüft, erst mit Uhr und Pixel: ob die Uhr
@@ -414,6 +417,8 @@ Gepflegt beim Session-Abschluss (Skill `projekt-abschluss`).
 
 ## Erledigt
 
+- **01.12.** Ort-Link von außen öffnet die App: Intent-Filter `gipfelundgasse://ort`, `OrtLink.java` prüft den Pfad,
+  `MainActivity` setzt den Anker `#ort-…`, sobald die Oberfläche steht (auch beim Kaltstart).
 - **24.11. (PRs #130, #131, Bau 328)** Pixel Watch 5 geprüft: Die App läuft auf Wear OS nicht (keine WebView). Dafür
   „⌚ Hinweise an die Uhr“: kurze Mitteilungen bei Abzweigung, abseits, Stopp, Ziel und Warnungen, die Android an die
   Uhr weitergibt, mit Pfeil oder Symbol davor und „🔊 Ansagen an“ bei stummen Ansagen (#131); „Navigation läuft“ als
