@@ -1711,6 +1711,39 @@ function pruef(name, bed, info) {
   await (await put.$('#zlZiele')).screenshot({ path: path.join(OUT, '53-zenithora-liste-telefon.png') });
   pruef('Telefon: Reiseziele-Liste mit ✦ je Ziel', (await put.$$('#zlZiele li button[aria-label="An Zenithora"]')).length === 3);
   pruef('Android-Browser: intent-Link mit Paket und Web-Seite als Ersatz', telOffen.length === 1 && telOffen[0][0] === 'intent' && /^intent:\/\/einfall\/[A-Za-z0-9_-]+#Intent;scheme=zenithora;package=io\.github\.thomasaurh\.zenithora;S\.browser_fallback_url=https%3A%2F%2Fthomas-aurh\.github\.io%2Fzenithora%2F%23einfall-[A-Za-z0-9_-]+;end$/.test(telOffen[0][1]), telOffen);
+  // Rückblick nach der Reise: Aufzeichnungen und Gipfel im Zeitraum der übernommenen Reise, dazu eine Reise ohne Zenithora-Herkunft
+  await put.evaluate(() => {
+    const t = (tag, std) => new Date(2027, 7, tag, std, 0).getTime();
+    const aufz = (id, name, t0, min, meter, auf) => { const spur = [];
+      for (let i = 0; i <= min * 2; i++) spur.push([47.6 + i * 1e-4, 11.3, 700, t0 + i * 30000]);
+      return { id, name, datum: new Date(t0).toISOString(), profil: 'wandern', art: 'aufzeichnung', wps: null, stuecke: null, spur, kurz: { laenge: meter, auf, ab: auf, zeit: 9 } }; };
+    const touren = JSON.parse(localStorage.getItem('gug.touren') || '[]').concat([aufz('rb1', 'Seerunde', t(15, 9), 120, 8240, 421), aufz('rb2', 'Talwanderung', t(17, 10), 90, 12345, 600),
+      aufz('rb3', 'Vorher', t(10, 10), 60, 5000, 100)]);
+    localStorage.setItem('gug.touren', JSON.stringify(touren));
+    localStorage.setItem('gug.gipfelbuch', JSON.stringify({ gipfel: { n77: { name: 'Testspitze', ele: 1800, lat: 47.61, lon: 11.3, besuche: [{ datum: new Date(t(17, 12)).toISOString(), tour: 'rb2', name: 'Talwanderung' }] } }, geprueft: ['rb1', 'rb2', 'rb3'] }));
+    const tb = JSON.parse(localStorage.getItem('gug.tagebuch'));
+    tb.reisen.push({ id: 'reigen', name: 'Eigene Reise', von: '2027-08-14', bis: '2027-08-24' });
+    tb.eintraege.push({ id: 'e1', reise: tb.reisen[0].id, zeit: t(15, 20), text: 'Am See', fotos: [] }, { id: 'e2', reise: tb.reisen[0].id, zeit: t(17, 20), text: 'Im Tal', fotos: [] });
+    localStorage.setItem('gug.tagebuch', JSON.stringify(tb));
+  });
+  await zuSeite(put, 'tagebuch');
+  await put.click('#tbReisen li:has-text("Eigene Reise") .was');
+  pruef('Rückblick: Reise ohne Zenithora-Herkunft hat keinen Knopf', await put.isVisible('#tbTitel') && (await put.textContent('#tbTitel')) === 'Eigene Reise' && await put.isHidden('#tbZtMelden'));
+  await put.click('#tbZurueck');
+  await put.click('#tbReisen li:has-text("Seen und Täler") .was');
+  await put.waitForSelector('#tbZtMelden:not([hidden])', { timeout: 5000 }).catch(() => {});
+  await put.waitForTimeout(300);
+  await put.screenshot({ path: path.join(OUT, '54-zenithora-rueckblick-telefon.png') });
+  pruef('Rückblick: Knopf „↩ An Zenithora melden“ an der Reise aus Zenithora', await put.isVisible('#tbZtMelden') && (await put.textContent('#tbZtMelden')) === '↩ An Zenithora melden');
+  await put.click('#tbZtMelden');
+  const rbOffen = (await put.evaluate(() => window.__geoeffnet)).slice(1);
+  const rbTeil = rbOffen.length === 1 && rbOffen[0][0] === 'intent' ? /^intent:\/\/rueckblick\/([A-Za-z0-9_-]+)#Intent;scheme=zenithora;package=io\.github\.thomasaurh\.zenithora;S\.browser_fallback_url=([^;]+);end$/.exec(rbOffen[0][1]) : null;
+  const rbN = rbTeil ? RR.b64urlLesen(rbTeil[1]) : null;
+  pruef('Rückblick: intent-Link mit Host rueckblick und Web-Seite als Ersatz', !!rbTeil && decodeURIComponent(rbTeil[2]) === 'https://thomas-aurh.github.io/zenithora/#rueckblick-' + rbTeil[1], rbOffen);
+  pruef('Rückblick: Nutzlast mit Reise-Kennung, Touren, Summen, Gipfeln, Einträgen und Tagen', !!rbN && rbN.v === 1 && rbN.quelle === 'gipfelundgasse' && rbN.reise === 'reise-7' &&
+    rbN.titel === 'Seen und Täler' && rbN.von === '2027-08-14' && rbN.bis === '2027-08-24' && rbN.touren === 2 && rbN.km === 20.6 && rbN.hm === 1021 && rbN.stunden === 3.5 &&
+    rbN.gipfel.join() === 'Testspitze' && rbN.fotos === 0 && rbN.eintraege === 2 &&
+    JSON.stringify(rbN.tage) === JSON.stringify([{ tag: '2027-08-15', tour: 'Seerunde', km: 8.2, hm: 421 }, { tag: '2027-08-17', tour: 'Talwanderung', km: 12.3, hm: 600 }]), rbN);
   await ueTel.close();
 
   // ---------- Android-App: Oberfläche mit nachgebildetem Navi-Plugin ----------

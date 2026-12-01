@@ -171,6 +171,45 @@ const efA = R.zenithoraAdressen(ef), efT = R.b64urlKodieren(ef);
 pruef('Einfall: Web, App-Schema und intent-Link', efA.web === 'https://thomas-aurh.github.io/zenithora/#einfall-' + efT && efA.app === 'zenithora://einfall/' + efT &&
   efA.intent === 'intent://einfall/' + efT + '#Intent;scheme=zenithora;package=io.github.thomasaurh.zenithora;S.browser_fallback_url=' + encodeURIComponent(efA.web) + ';end' &&
   JSON.stringify(R.b64urlLesen(efA.web.split('#einfall-')[1])) === JSON.stringify(ef), efA);
+// Rückblick nach der Reise: Touren im Zeitraum (je Tag eine Zeile), Summen, Gipfel im Zeitraum, Fotos und Einträge der Reise
+const rbAufz = (id, name, t0, min, meter, auf, extra) => { const spur = [];
+  for (let i = 0; i <= min * 2; i++) spur.push([47 + i * 1e-4, 11, 600, t0 + i * 30000]);   // alle 30 s ein Punkt: min Minuten Bewegung
+  return Object.assign({ id, name, datum: new Date(t0).toISOString(), art: 'aufzeichnung', spur, kurz: { laenge: meter, auf, ab: auf, zeit: 9 } }, extra || {}); };
+const rbT = (tag, std) => new Date(2027, 7, tag, std, 0).getTime();
+const rbTouren = [
+  rbAufz('a', 'Seerunde', rbT(15, 9), 120, 8240, 421),
+  rbAufz('b', 'Abendweg', rbT(15, 18), 30, 2000, 50.4),
+  rbAufz('c', 'Talwanderung', rbT(17, 10), 90, 12345, 600),
+  rbAufz('d', 'Vorher', rbT(13, 10), 60, 5000, 100),                                     // vor der Reise
+  rbAufz('e', 'Geplant', rbT(16, 10), 60, 5000, 100, { art: 'geplant' }),                  // keine Aufzeichnung
+  { id: 'f', name: 'Ohne Zeit', datum: new Date(rbT(18, 12)).toISOString(), art: 'aufzeichnung', spur: [[47, 11, 600], [47.01, 11, 650]], kurz: { laenge: 1500, auf: 50, ab: 50, zeit: 0.5 } }
+];
+const rbBuch = R.gipfelbuchPruefen({ gipfel: {
+  n1: { name: 'Testspitze', ele: 1800, lat: 47.6, lon: 11.3, besuche: [{ datum: new Date(rbT(17, 12)).toISOString(), tour: 'c' }] },
+  n2: { name: 'Frühgipfel', ele: 1500, lat: 47.5, lon: 11.2, besuche: [{ datum: new Date(rbT(10, 12)).toISOString(), tour: '' }] },
+  n3: { name: 'Seekopf', ele: 1200, lat: 47.4, lon: 11.1, besuche: [{ datum: new Date(rbT(1, 12)).toISOString(), tour: '' }, { datum: new Date(rbT(15, 11)).toISOString(), tour: 'a' }] } } });
+const rbReise = { id: 'r1', name: 'Seen und Täler', von: '2027-08-14', bis: '2027-08-24', quelle: 'zenithora:reise-7' };
+const rbEintraege = [{ id: 'e1', reise: 'r1', zeit: rbT(15, 20), fotos: ['f1', 'f2'] }, { id: 'e2', reise: 'r1', zeit: rbT(16, 20), fotos: [] }, { id: 'e3', reise: 'r2', zeit: rbT(16, 20), fotos: ['f3'] }];
+const rb = R.rueckblickNutzlast(rbReise, rbTouren, rbBuch, rbEintraege);
+pruef('Rückblick: Kopf mit Kennung der Zenithora-Reise', rb && rb.v === 1 && rb.quelle === 'gipfelundgasse' && rb.reise === 'reise-7' && rb.titel === 'Seen und Täler' && rb.von === '2027-08-14' && rb.bis === '2027-08-24', rb);
+pruef('Rückblick: nur Aufzeichnungen im Zeitraum, Summen (km eine Stelle, Hm ganz, Bewegungszeit, ohne Zeitstempel kurz.zeit)', rb.touren === 4 && rb.km === 24.1 && rb.hm === 1121 && rb.stunden === 4.5,
+  [rb.touren, rb.km, rb.hm, rb.stunden]);
+pruef('Rückblick: je Tag eine Zeile, Touren eines Tages zusammen', JSON.stringify(rb.tage) === JSON.stringify([{ tag: '2027-08-15', tour: 'Seerunde + Abendweg', km: 10.2, hm: 471 },
+  { tag: '2027-08-17', tour: 'Talwanderung', km: 12.3, hm: 600 }, { tag: '2027-08-18', tour: 'Ohne Zeit', km: 1.5, hm: 50 }]), rb.tage);
+pruef('Rückblick: Gipfel mit Besuch im Zeitraum, nach erstem Besuch', rb.gipfel.join() === 'Seekopf,Testspitze', rb.gipfel);
+pruef('Rückblick: Fotos und Einträge nur dieser Reise', rb.fotos === 2 && rb.eintraege === 2, [rb.fotos, rb.eintraege]);
+pruef('Rückblick: ohne Zenithora-Herkunft nichts', R.rueckblickNutzlast({ id: 'r', name: 'R', von: '2027-01-01', bis: '2027-01-02' }, [], null, []) === null &&
+  R.rueckblickNutzlast(Object.assign({}, rbReise, { quelle: 'anders:x' }), [], null, []) === null);
+const rbLeer = R.rueckblickNutzlast(rbReise, [], { gipfel: {} }, []);
+pruef('Rückblick: leere Reise mit Nullen', rbLeer.touren === 0 && rbLeer.km === 0 && rbLeer.hm === 0 && rbLeer.stunden === 0 && rbLeer.gipfel.length === 0 && rbLeer.tage.length === 0, rbLeer);
+const rbViel = R.rueckblickNutzlast(Object.assign({}, rbReise, { von: '2027-01-01', bis: '2027-12-31' }),
+  Array.from({ length: 50 }, (_, i) => rbAufz('v' + i, 'T' + i, new Date(2027, 0, 1 + i, 10).getTime(), 2, -5, NaN)),
+  { gipfel: Object.fromEntries(Array.from({ length: 35 }, (_, i) => ['n' + i, { name: 'G' + i, besuche: [{ datum: new Date(2027, 1, 1, 10, i).toISOString() }] }])) }, []);
+pruef('Rückblick: höchstens 40 Tage und 30 Gipfel, Zahlen nie negativ', rbViel.tage.length === 40 && rbViel.gipfel.length === 30 && rbViel.km === 0 && rbViel.hm === 0 && rbViel.tage.every(t => t.km === 0 && t.hm === 0),
+  [rbViel.tage.length, rbViel.gipfel.length, rbViel.km]);
+const rbA = R.zenithoraAdressen(rb, 'rueckblick'), rbTxt = R.b64urlKodieren(rb);
+pruef('Rückblick: Web, App-Schema und intent-Link mit Host rueckblick', rbA.web === 'https://thomas-aurh.github.io/zenithora/#rueckblick-' + rbTxt && rbA.app === 'zenithora://rueckblick/' + rbTxt &&
+  rbA.intent === 'intent://rueckblick/' + rbTxt + '#Intent;scheme=zenithora;package=io.github.thomasaurh.zenithora;S.browser_fallback_url=' + encodeURIComponent(rbA.web) + ';end' && rbTxt.length <= 8000, rbA);
 
 // Overpass
 const q = R.overpassAbfrage(ges.pts, 300);

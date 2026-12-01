@@ -1026,10 +1026,45 @@ var R = (function () {
     if (link) n.link = link;
     return n;
   }
-  function zenithoraAdressen(nutzlast) {
-    const t = b64urlKodieren(nutzlast), web = ZT_WEB + '#einfall-' + t;
-    return { web, app: 'zenithora://einfall/' + t,
-      intent: 'intent://einfall/' + t + '#Intent;scheme=zenithora;package=' + ZT_PAKET + ';S.browser_fallback_url=' + encodeURIComponent(web) + ';end' };
+  // art: 'einfall' (Vorgabe) oder 'rueckblick'; Anker #<art>-…, App zenithora://<art>/…, intent mit Host <art>
+  function zenithoraAdressen(nutzlast, art) {
+    art = art === 'rueckblick' ? 'rueckblick' : 'einfall';
+    const t = b64urlKodieren(nutzlast), web = ZT_WEB + '#' + art + '-' + t;
+    return { web, app: 'zenithora://' + art + '/' + t,
+      intent: 'intent://' + art + '/' + t + '#Intent;scheme=zenithora;package=' + ZT_PAKET + ';S.browser_fallback_url=' + encodeURIComponent(web) + ';end' };
+  }
+  // Rückblick nach der Reise an Zenithora: zählt zur Tagebuch-Reise aus Zenithora (reise.quelle „zenithora:<id>“) die
+  // gegangenen Touren im Zeitraum (je Tag eine Zeile, Summen km, Hm, Bewegungszeit), die Gipfel aus dem Gipfelbuch mit
+  // Besuch im Zeitraum, Fotos und Einträge der Reise. touren aus tourenLesen, buch aus gipfelbuchPruefen. null ohne Herkunft
+  function rueckblickNutzlast(reise, touren, buch, eintraege) {
+    const m = /^zenithora:([A-Za-z0-9_-]{1,40})$/.exec((reise && reise.quelle) || '');
+    if (!m) return null;
+    const pos = x => (typeof x === 'number' && isFinite(x) && x > 0 ? x : 0);
+    const km1 = x => Math.round(pos(x) / 100) / 10;
+    const gegangen = reiseTouren(touren || [], reise);
+    let meter = 0, hm = 0, stunden = 0;
+    const tage = new Map();
+    for (const t of gegangen) {
+      const k = t.kurz || {}, tag = tagIso(tourZeit(t));
+      const h = bewegungStunden(t.spur);
+      meter += pos(k.laenge); hm += pos(k.auf); stunden += h != null ? h : pos(k.zeit);
+      const d = tage.get(tag) || { tag, namen: [], meter: 0, hm: 0 };
+      d.namen.push(ueText(t.name, 120)); d.meter += pos(k.laenge); d.hm += pos(k.auf);
+      tage.set(tag, d);
+    }
+    const gipfel = [];
+    for (const g of Object.values((buch && buch.gipfel) || {})) {
+      const im = (g.besuche || []).filter(b => { const tag = tagIso(Date.parse(b.datum)); return tag >= reise.von && tag <= reise.bis; });
+      if (im.length) gipfel.push({ name: ueText(g.name, 120), zuerst: im[0].datum });
+    }
+    gipfel.sort((a, b) => String(a.zuerst).localeCompare(String(b.zuerst)));
+    const eig = (eintraege || []).filter(e => e && e.reise === reise.id);
+    return { v: 1, quelle: 'gipfelundgasse', reise: m[1], titel: ueText(reise.name, 120), von: reise.von, bis: reise.bis,
+      touren: gegangen.length, km: km1(meter), hm: Math.round(hm), stunden: Math.round(stunden * 10) / 10,
+      gipfel: gipfel.map(g => g.name).filter(Boolean).slice(0, 30),
+      fotos: eig.reduce((s, e) => s + (Array.isArray(e.fotos) ? e.fotos.length : 0), 0), eintraege: eig.length,
+      tage: [...tage.values()].sort((a, b) => a.tag.localeCompare(b.tag)).slice(0, 40)
+        .map(d => ({ tag: d.tag, tour: d.namen.filter(Boolean).join(' + ').slice(0, 120), km: km1(d.meter), hm: Math.round(d.hm) })) };
   }
 
   // ---------- Familie: Grenzen für Länge und Aufstieg (Tourliste und Familien-Check) ----------
@@ -3059,7 +3094,7 @@ var R = (function () {
   return {
     laengeNorm, abstand, laengen, hoehenmeter, hoehenmeterSpur, gehzeit, eigenesTempo, bewegungStunden, planVergleich, planKandidaten, fahrzeit, laufzeit, zeitFuer, paceText, kmAnsage, gpsSprung, sprungFilter, zielAnsage, autoPause, rundkursPunkte, versatz, zeitText, kmText, tagsLesen, SAC, wegtyp, untergrund, anteile, maxSteigung,
     kinderwagen, schwierigkeit, brouterLesen, linie, auswerten, aufStrecke, rest, ausduennen, gpxSchreiben, gpxLesen, gpxQuelle, gpxProfil, gpxPunktArt, gpxDauer,
-    hinweisText, routenKachel, richtung, abbiegeBefehl, linkSchreiben, linkLesen, ortLinkSchreiben, ortLinkLesen, b64urlKodieren, b64urlLesen, uebergabeLesen, uebergabeZiele, uebergabeTagebuch, einfallNutzlast, zenithoraAdressen, ORTE, ortArt, overpassAbfrage, orteLesen, wetterText, esc,
+    hinweisText, routenKachel, richtung, abbiegeBefehl, linkSchreiben, linkLesen, ortLinkSchreiben, ortLinkLesen, b64urlKodieren, b64urlLesen, uebergabeLesen, uebergabeZiele, uebergabeTagebuch, einfallNutzlast, zenithoraAdressen, rueckblickNutzlast, ORTE, ortArt, overpassAbfrage, orteLesen, wetterText, esc,
     FAMILIE, familieHalbzeit, STADT, stadtAbfrage, stadtLesen, stadtArt, wikiLink, sonnenuntergang, uhr, zeitplan, gradMinSek, notfallText, abseitsText, gewitterTage, sicherungLesen, gewitterAb, statistik, sicherungTagebuch, tagIso, tagebuchTage, tourZeit, reiseTouren, fotoListe, reiseHeute, tagebuchPruefen, heftSkizze, spurTeile, ortElement, orteUmkreis, orteAusschnitt, abstandZurLinie, streckenRahmen, suchNorm, sucheOffline, rundgangOrdnen, rundgangLaenge, rundgangMinuten, parkplaetze, parkText, wegeAbfrage, wegeLesen, wegText, wegVerlauf, TRAIL_FARBE, TRAIL_TEXT, mtbSkala, trailsAbfrage, trailsAusOverpass, trailsEntpacken, trailsImAusschnitt, trailText, naechsterTrail, mercatorPixel, ordnerName, ordnerListe, STEIL_STUFEN, steigungen, steigungStuecke, alarmPunkte, ORDNER_FARBEN, ordnerFarbe, ordnerFarbeFrei, routenEntpacken, wegeAusPaket, dienstFehler, bbox3857, wegeAusWmt, crc32, zipTeile, zipLesen, bildArt, exifLesen, fotoOrt, packliste, packWetter, wegOrdnen, wegLaenge,
     terrarium, terrariumGitter, meterJePixel, randGitter, randKacheln, aufziehen, lesbarerWinkel, schummerung, warteschlange, hangneigung, hangFarbe, HANG_STUFEN, linienAbstand, hoehenlinien, kachelPixel,
     wikiQuelle, wikiAusWikidata, wikiKurz, oeffnungLesen, oeffnungJetzt, oeffnungBesuch, zeitBis, zeitZwischen, infoPruefen, ohStand, ohDatum, googleOrtLink, tourWetterUrl, wetterStunde, tourWetterText, stoppInfo, fuehrungText, etappen, etappeAusschnitt, telAdresse, bescheidText, ankunftText, tourCheck, notsignalAn, tagesAufteilung, tageVorschlag, tageWahl, unterkunftAbfrage, unterkunftWahl, UNTERKUNFT, gipfelAbfrage, gipfelErreicht, gipfelbuchDazu, gipfelbuchPruefen, gipfelbuchListe, gipfelBesuchGleich, gipfelFotos, GIPFEL_RADIUS, regenTag, DRINNEN, regenAbfrage, regenLesen, anreiseLink,

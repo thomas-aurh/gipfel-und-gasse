@@ -386,8 +386,10 @@ function zenithoraOeffnen(url, art) {
   if (typeof window.gugOeffne === 'function') { window.gugOeffne(url, art); return; }
   if (art === 'web') window.open(url, '_blank', 'noopener'); else location.href = url;
 }
-function anZenithora(o) {
-  const a = R.zenithoraAdressen(R.einfallNutzlast(o));
+function anZenithora(o) { zenithoraSenden(R.einfallNutzlast(o), 'einfall'); }
+// Nutzlast an Zenithora (art 'einfall' oder 'rueckblick'): in der App das Schema mit Rückfall, im Android-Browser intent, sonst Web
+function zenithoraSenden(nutzlast, art) {
+  const a = R.zenithoraAdressen(nutzlast, art);
   if (NATIV) {
     // App-Schema; geht Gipfel & Gasse nicht binnen 1,5 s in den Hintergrund (Zenithora fehlt), die Web-Seite
     let weg = false;
