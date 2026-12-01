@@ -5,7 +5,7 @@ Gepflegt beim Session-Abschluss (Skill `projekt-abschluss`).
 
 ## Offen
 
-- **Übergabe mit Zenithora (01.12., PR #NR):** Reise und Merkliste aus Zenithora herein, „✦ An Zenithora“ hinaus. Geprüft:
+- **Übergabe mit Zenithora (01.12., PR #134):** Reise und Merkliste aus Zenithora herein, „✦ An Zenithora“ hinaus. Geprüft:
   Einheitstests (Lesen der Nutzlast, Abgleich ohne Doppeltes, Herkunft in Speicher und Sicherung, Einfall-Adressen),
   Java `OrtLinkTest` (Host `anker`, nur in GitHub Actions), Klicktest (Rückfrage, Liste und Tagebuch-Reise, zweites Öffnen,
   Merkliste, ungültige Nutzlast still, Abbrechen, Zurück-Taste, Adressen für Web, Android-Browser und App), Rückfrage und
@@ -433,7 +433,7 @@ Gepflegt beim Session-Abschluss (Skill `projekt-abschluss`).
 
 ## Erledigt
 
-- **01.12. (PR #NR)** Übergabe mit Zenithora: `#reise-…` und `#ziele-…` nach Rückfrage in Reiseziele und Reisetagebuch,
+- **01.12. (PR #134)** Übergabe mit Zenithora: `#reise-…` und `#ziele-…` nach Rückfrage in Reiseziele und Reisetagebuch,
   derselbe Link zweimal legt nichts doppelt an; „✦ An Zenithora“ im Info-Fenster, im Fenster eines Reiseziels und in der
   Liste; Android nimmt `gipfelundgasse://anker/<anker>` an (Intent-Filter, `OrtLink.anker`).
 - **01.12. (PR #132, Bau 333)** Ort-Link von außen öffnet die App: Intent-Filter `gipfelundgasse://ort`, `OrtLink.java`
