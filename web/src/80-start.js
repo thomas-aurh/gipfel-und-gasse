@@ -198,7 +198,76 @@ function ausOrtLink() {
   try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* egal */ }
   return true;
 }
-window.addEventListener('hashchange', () => { if (!ausLink()) ausOrtLink(); });
+// Rückfrage über allem (statt confirm(): sieht aus wie die App und lässt sich im Klicktest ansehen); Promise mit true/false
+let rfFertig = null;
+function rueckfrage(titel, text, punkte, ja) {
+  if (rfFertig) rfFertig(false);
+  $('rfTitel').textContent = titel; $('rfText').textContent = text; $('rfJa').textContent = ja || 'Übernehmen';
+  const ul = $('rfListe');
+  ul.innerHTML = '';
+  for (const p of punkte || []) { const li = document.createElement('li'); li.textContent = p; ul.appendChild(li); }
+  $('rueckfrage').hidden = false;
+  $('rfJa').focus();
+  return new Promise(fertig => {
+    rfFertig = antwort => { rfFertig = null; $('rueckfrage').hidden = true; fertig(antwort); };
+  });
+}
+$('rfJa').onclick = () => { if (rfFertig) rfFertig(true); };
+$('rfNein').onclick = () => { if (rfFertig) rfFertig(false); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && rfFertig) rfFertig(false); });
+
+// Übergabe aus Zenithora (#reise-<nutzlast>, #ziele-<nutzlast>, Format in README): erst fragen, dann Reiseziele-Liste
+// anlegen oder abgleichen und (bei einer Reise) die Reise ins Tagebuch; derselbe Link zweimal legt nichts doppelt an.
+// Eine ungültige Nutzlast wird still übergangen; die Adresse verliert den Anker in jedem Fall
+const tagDe = t => t.split('-').reverse().join('.');
+function ausUebergabe() {
+  if (!/^#(reise|ziele)-/.test(location.hash)) return false;
+  const ue = R.uebergabeLesen(location.hash);
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* egal */ }
+  if (!ue) return true;
+  const zd = zieleLesenSp(), liste = zd.listen.find(l => l.quelle === ue.quelle);
+  const n = ue.ziele.length, zText = n === 1 ? '1 Ziel' : n + ' Ziele';
+  const punkte = [liste ? 'Reiseziele: Liste „' + liste.name + '“ wird abgeglichen (von Hand dazugelegte Ziele bleiben)' : 'Reiseziele: neue Liste „' + ue.titel + '“'];
+  let titel, text;
+  if (ue.art === 'reise') {
+    titel = 'Reise aus Zenithora übernehmen?';
+    text = '„' + ue.titel + '“' + (ue.von ? ' · ' + (ue.von === ue.bis ? tagDe(ue.von) : tagDe(ue.von) + ' – ' + tagDe(ue.bis)) : '') + ' · ' + zText;
+    if (ue.unterkunft) punkte.push('Unterkunft: ' + ue.unterkunft.name + (ue.unterkunft.lat != null ? '' : ' (Ort wird gesucht)'));
+    const tbDa = tagebuchLesen().reisen.some(r => r.quelle === ue.quelle);
+    punkte.push(tbDa ? 'Reisetagebuch: die Reise steht schon drin' : ue.von ? 'Reisetagebuch: Reise mit Zeitraum anlegen' : 'Reisetagebuch: ohne Zeitraum keine Reise');
+  } else {
+    titel = 'Merkliste aus Zenithora übernehmen?';
+    text = '„' + ue.titel + '“ · ' + zText;
+  }
+  rueckfrage(titel, text, punkte).then(ja => { if (ja) uebergabeAnwenden(ue); });
+  return true;
+}
+async function uebergabeAnwenden(ue) {
+  let unterkunft = null;
+  if (ue.unterkunft && ue.unterkunft.lat != null) unterkunft = ue.unterkunft;
+  else if (ue.unterkunft) {
+    // ohne Koordinaten: über die Ortssuche finden (Adresse, sonst Name); sonst bleibt sie als Text an der Liste
+    melde('Suche die Unterkunft …', 6);
+    try {
+      const t = (await suchen(ue.unterkunft.adresse || ue.unterkunft.name, karte.getCenter()))[0];
+      if (t) unterkunft = Object.assign({}, ue.unterkunft, { lat: t.lat, lon: t.lon });
+    } catch (e) { /* dann nur als Text */ }
+  }
+  const zl = zieleUebernehmen(ue, unterkunft);
+  if (!zl) return;
+  const tb = ue.art === 'reise' ? tagebuchUebernehmen(ue) : null;
+  if (!lagenWahl.ziele) { lagenWahl.ziele = true; lagenAnwenden(); }
+  reiter(window.innerWidth <= 760 ? 'karte' : 'ziele');
+  const pkte = ue.ziele.concat(unterkunft ? [unterkunft] : []);
+  if (pkte.length) einpassen(L.latLngBounds(pkte.map(p => [p.lat, p.lon])));
+  const teile = [zl.neuListe ? 'Neue Liste „' + zl.liste.name + '“ mit ' + zl.dazu + (zl.dazu === 1 ? ' Ziel' : ' Zielen')
+    : 'Liste „' + zl.liste.name + '“ abgeglichen: ' + zl.dazu + ' neu, ' + zl.aktualisiert + ' aktualisiert, ' + zl.weg + ' entfernt'];
+  if (ue.unterkunft && !unterkunft) teile.push('Unterkunft nicht gefunden, als Text an der Liste');
+  if (ue.art === 'reise') teile.push(tb ? (tb.neu ? 'Reise im Tagebuch angelegt' : 'Reise stand schon im Tagebuch') : 'ohne Zeitraum keine Reise im Tagebuch');
+  melde('✦ ' + teile.join(' · ') + '.', 8);
+}
+
+window.addEventListener('hashchange', () => { if (!ausLink() && !ausOrtLink()) ausUebergabe(); });
 
 if (!ausLink()) {
   const ent = SPEICHER.lesen('entwurf', null);
@@ -224,4 +293,4 @@ $('ladeZeichen').querySelector('.lade-logo').innerHTML = $('logo').innerHTML.rep
 // Telefon ohne Route: Start mit der reinen Karte (Thomas, 04.11.); Planen mit den Einstiegen ist einen Tipp entfernt
 if (window.innerWidth <= 760 && !S.wps.length && !S.fest) reiter('karte');
 // ein Ort-Link nach dem Entwurf: der Entwurf bleibt, die Karte zeigt den Ort
-if (!R.linkLesen(location.hash)) ausOrtLink();
+if (!R.linkLesen(location.hash) && !ausOrtLink()) ausUebergabe();

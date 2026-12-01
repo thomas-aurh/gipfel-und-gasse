@@ -919,6 +919,154 @@ var R = (function () {
     return { lat, lon, name };
   }
 
+  // ---------- Übergabe mit Zenithora (Urlaubsplaner): Nutzlast als JSON → UTF-8 → base64url ohne „=“ ----------
+  // Zenithora → hier: #reise-<nutzlast>, #ziele-<nutzlast>; hier → Zenithora: #einfall-<nutzlast>. Beide Seiten gleich kodiert.
+  const ZT_WEB = 'https://thomas-aurh.github.io/zenithora/', ZT_PAKET = 'io.github.thomasaurh.zenithora';
+  function b64urlKodieren(o) {
+    const b = new TextEncoder().encode(JSON.stringify(o));
+    let s = '';
+    for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
+    return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function b64urlLesen(t) {
+    if (!/^[A-Za-z0-9_-]{1,8000}$/.test(t || '')) return null;
+    try {
+      const s = atob(t.replace(/-/g, '+').replace(/_/g, '/')), b = new Uint8Array(s.length);
+      for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
+      return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(b));
+    } catch (e) { return null; }
+  }
+  // Text aus der Nutzlast: nur Zeichenketten, ohne Steuerzeichen, gekürzt; Link nur https://
+  function ueText(x, n) { return typeof x === 'string' ? x.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n) : ''; }
+  function ueLink(x) { const s = ueText(x, 300); return /^https:\/\/[^\s"'<>\\]+$/.test(s) ? s : ''; }
+  function ueTag(x) {
+    if (typeof x !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(x)) return '';
+    const d = new Date(x + 'T00:00:00Z');
+    return !isNaN(d) && d.toISOString().slice(0, 10) === x ? x : '';
+  }
+  function ueOrt(lat, lon) { return typeof lat === 'number' && typeof lon === 'number' && zielOrt(lat, lon); }
+  function ueZiel(z) {
+    if (!z || typeof z !== 'object' || !ueOrt(z.lat, z.lon)) return null;
+    const name = ueText(z.name, 120);
+    return name ? { name, lat: z.lat, lon: z.lon, notiz: ueText(z.notiz, 400), link: ueLink(z.link) } : null;
+  }
+  // Anker lesen: { art: 'reise' | 'ziele', quelle: 'zenithora:<id>', titel, von, bis, ziele, unterkunft } oder null (dann still nichts tun)
+  function uebergabeLesen(hash) {
+    const m = /^#?(reise|ziele)-([A-Za-z0-9_-]{1,8000})$/.exec(hash || '');
+    if (!m) return null;
+    const o = b64urlLesen(m[2]);
+    if (!o || typeof o !== 'object' || Array.isArray(o) || o.v !== 1 || o.quelle !== 'zenithora') return null;
+    if (typeof o.id !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(o.id)) return null;
+    if (o.ziele != null && (!Array.isArray(o.ziele) || o.ziele.length > 40)) return null;
+    const ziele = (o.ziele || []).map(ueZiel).filter(Boolean);
+    const out = { art: m[1], quelle: 'zenithora:' + o.id, ziele };
+    if (m[1] === 'ziele') {
+      out.titel = ueText(o.liste, 120) || 'Zenithora – Merkliste';
+      return out;
+    }
+    out.titel = ueText(o.titel, 120);
+    if (!out.titel) return null;
+    // Zeitraum nur als Paar in der richtigen Reihenfolge; ein einzelner Tag gilt für beide
+    let von = ueTag(o.von), bis = ueTag(o.bis);
+    if (!von) von = bis; if (!bis) bis = von;
+    if (von > bis) von = bis = '';
+    out.von = von; out.bis = bis;
+    const u = o.unterkunft;
+    if (u && typeof u === 'object' && !Array.isArray(u)) {
+      const name = ueText(u.name, 120), adresse = ueText(u.adresse, 200);
+      if (name || adresse) {
+        out.unterkunft = { name: name || adresse, adresse };
+        if (ueOrt(u.lat, u.lon)) { out.unterkunft.lat = u.lat; out.unterkunft.lon = u.lon; }
+      }
+    }
+    return out;
+  }
+  // Reiseziele abgleichen (rein, ohne Speicher): Liste derselben Herkunft wiederverwenden, sonst neu; Ziele nach Namen
+  // aktualisieren, neue dazu, früher übernommene, die in Zenithora fehlen, weg (außer schon besuchte). Von Hand
+  // dazugelegte Ziele der Liste bleiben. ziele: [{ name, lat, lon, notiz, link, stich? }]
+  function uebergabeZiele(d, ue, ziele, stand, neueId, jetzt) {
+    const key = s => s.toLocaleLowerCase('de').trim();
+    let liste = d.listen.find(l => l.quelle === ue.quelle), neuListe = false;
+    if (!liste) { liste = { id: neueId(), name: ue.titel, quelle: ue.quelle }; d.listen.push(liste); neuListe = true; } else liste.name = ue.titel;
+    const alt = d.ziele.filter(z => z.liste === liste.id && z.quelle === ue.quelle), genutzt = new Set();
+    let dazu = 0, neu = 0;
+    for (const p of ziele) {
+      const z = alt.find(x => !genutzt.has(x) && key(x.name) === key(p.name));
+      const stich = p.stich || [];
+      if (z) {
+        genutzt.add(z);
+        Object.assign(z, { name: p.name, lat: p.lat, lon: p.lon, notiz: p.notiz || '', link: p.link || '' });
+        z.stich = z.stich.concat(stich.filter(s => !z.stich.includes(s)));
+        neu++;
+      } else {
+        d.ziele.push({ id: neueId(), liste: liste.id, name: p.name, wo: '', lat: p.lat, lon: p.lon, notiz: p.notiz || '', link: p.link || '',
+          stich: stich.slice(), stand, neu: jetzt, quelle: ue.quelle });
+        dazu++;
+      }
+    }
+    const weg = alt.filter(z => !genutzt.has(z) && z.stand !== 'besucht');
+    d.ziele = d.ziele.filter(z => !weg.includes(z));
+    return { liste, neuListe, dazu, aktualisiert: neu, weg: weg.length };
+  }
+  // Reise im Tagebuch: nur anlegen, wenn es noch keine aus derselben Zenithora-Reise gibt und ein Zeitraum da ist
+  // (eine Tagebuch-Reise braucht von und bis). Liefert { reise, neu } oder null
+  function uebergabeTagebuch(tb, ue, neueId) {
+    const da = tb.reisen.find(r => r.quelle === ue.quelle);
+    if (da) return { reise: da, neu: false };
+    if (!ue.von || !ue.bis) return null;
+    const reise = { id: neueId(), name: ue.titel, von: ue.von, bis: ue.bis, quelle: ue.quelle };
+    tb.reisen.push(reise);
+    return { reise, neu: true };
+  }
+  // Einfall an Zenithora: Nutzlast und die drei Wege, sie zu öffnen (App-Schema, intent:// im Android-Browser, Web)
+  function einfallNutzlast(o) {
+    const n = { v: 1, quelle: 'gipfelundgasse', titel: ueText(o.titel, 120) || 'Ort aus Gipfel & Gasse', lat: +o.lat.toFixed(5), lon: +o.lon.toFixed(5) };
+    const notiz = ueText(o.notiz, 400), link = ueLink(o.link);
+    if (notiz) n.notiz = notiz;
+    if (link) n.link = link;
+    return n;
+  }
+  // art: 'einfall' (Vorgabe) oder 'rueckblick'; Anker #<art>-…, App zenithora://<art>/…, intent mit Host <art>
+  function zenithoraAdressen(nutzlast, art) {
+    art = art === 'rueckblick' ? 'rueckblick' : 'einfall';
+    const t = b64urlKodieren(nutzlast), web = ZT_WEB + '#' + art + '-' + t;
+    return { web, app: 'zenithora://' + art + '/' + t,
+      intent: 'intent://' + art + '/' + t + '#Intent;scheme=zenithora;package=' + ZT_PAKET + ';S.browser_fallback_url=' + encodeURIComponent(web) + ';end' };
+  }
+  // Rückblick nach der Reise an Zenithora: zählt zur Tagebuch-Reise aus Zenithora (reise.quelle „zenithora:<id>“) die
+  // gegangenen Touren im Zeitraum (je Tag eine Zeile, Summen km, Hm, Bewegungszeit), die Gipfel aus dem Gipfelbuch mit
+  // Besuch im Zeitraum, Fotos und Einträge der Reise. touren aus tourenLesen, buch aus gipfelbuchPruefen. null ohne Herkunft
+  function rueckblickNutzlast(reise, touren, buch, eintraege) {
+    const m = /^zenithora:([A-Za-z0-9_-]{1,40})$/.exec((reise && reise.quelle) || '');
+    if (!m) return null;
+    const pos = x => (typeof x === 'number' && isFinite(x) && x > 0 ? x : 0);
+    const km1 = x => Math.round(pos(x) / 100) / 10;
+    const gegangen = reiseTouren(touren || [], reise);
+    let meter = 0, hm = 0, stunden = 0;
+    const tage = new Map();
+    for (const t of gegangen) {
+      const k = t.kurz || {}, tag = tagIso(tourZeit(t));
+      const h = bewegungStunden(t.spur);
+      meter += pos(k.laenge); hm += pos(k.auf); stunden += h != null ? h : pos(k.zeit);
+      const d = tage.get(tag) || { tag, namen: [], meter: 0, hm: 0 };
+      d.namen.push(ueText(t.name, 120)); d.meter += pos(k.laenge); d.hm += pos(k.auf);
+      tage.set(tag, d);
+    }
+    const gipfel = [];
+    for (const g of Object.values((buch && buch.gipfel) || {})) {
+      const im = (g.besuche || []).filter(b => { const tag = tagIso(Date.parse(b.datum)); return tag >= reise.von && tag <= reise.bis; });
+      if (im.length) gipfel.push({ name: ueText(g.name, 120), zuerst: im[0].datum });
+    }
+    gipfel.sort((a, b) => String(a.zuerst).localeCompare(String(b.zuerst)));
+    const eig = (eintraege || []).filter(e => e && e.reise === reise.id);
+    return { v: 1, quelle: 'gipfelundgasse', reise: m[1], titel: ueText(reise.name, 120), von: reise.von, bis: reise.bis,
+      touren: gegangen.length, km: km1(meter), hm: Math.round(hm), stunden: Math.round(stunden * 10) / 10,
+      gipfel: gipfel.map(g => g.name).filter(Boolean).slice(0, 30),
+      fotos: eig.reduce((s, e) => s + (Array.isArray(e.fotos) ? e.fotos.length : 0), 0), eintraege: eig.length,
+      tage: [...tage.values()].sort((a, b) => a.tag.localeCompare(b.tag)).slice(0, 40)
+        .map(d => ({ tag: d.tag, tour: d.namen.filter(Boolean).join(' + ').slice(0, 120), km: km1(d.meter), hm: Math.round(d.hm) })) };
+  }
+
   // ---------- Familie: Grenzen für Länge und Aufstieg (Tourliste und Familien-Check) ----------
   const FAMILIE = {
     '5-200': { meter: 5000, hm: 200, text: 'bis 5 km und 200 Hm' },
@@ -1753,6 +1901,7 @@ var R = (function () {
     if (!tb || typeof tb !== 'object') return out;
     for (const r of Array.isArray(tb.reisen) ? tb.reisen : []) {
       const o = r && { id: id(r.id), name: text(r.name, 120), von: tag(r.von), bis: tag(r.bis) };
+      if (o && quelleOk(r.quelle)) o.quelle = r.quelle;   // aus Zenithora übernommen
       // Etappen einer Mehrtagestour (aus Planen › „Als Reise ins Tagebuch“), fürs Heft
       if (o && Array.isArray(r.etappen)) {
         const et = r.etappen.slice(0, 30).filter(x => x && typeof x === 'object').map(x => ({ ziel: text(x.ziel, 120) || '',
@@ -2138,7 +2287,9 @@ var R = (function () {
   }
 
   // ---------- Reiseziele: Listen mit Orten, aus Dateien laden, als GPX weitergeben ----------
-  const ZIEL_STICHWORTE = ['Berg', 'Stadt', 'Baden', 'Kind', 'Kultur', 'Essen', 'Rad', 'Winter'];
+  const ZIEL_STICHWORTE = ['Berg', 'Stadt', 'Baden', 'Kind', 'Kultur', 'Essen', 'Rad', 'Winter', 'Unterkunft'];
+  // Herkunft einer übernommenen Liste, eines Ziels oder einer Tagebuch-Reise, z. B. „zenithora:<Kennung der Reise>“
+  function quelleOk(x) { return typeof x === 'string' && /^[a-z]{1,20}:[A-Za-z0-9_-]{1,40}$/.test(x) ? x : ''; }
   const ZIEL_STAND = { idee: 'Idee', geplant: 'geplant', besucht: 'besucht' };
   function xmlText(s) {
     if (s == null) return '';
@@ -2239,14 +2390,17 @@ var R = (function () {
   // gespeicherte Reiseziele prüfen (Speicher, Sicherung): { listen: [{ id, name }], ziele: [...] }
   function zielePruefen(d) {
     const text = (x, n) => (typeof x === 'string' ? x.slice(0, n) : '');
-    const listen = (d && Array.isArray(d.listen) ? d.listen : []).map(l => ({ id: text(l && l.id, 64), name: text(l && l.name, 120) })).filter(l => l.id && l.name);
+    const listen = (d && Array.isArray(d.listen) ? d.listen : []).map(l => Object.assign({ id: text(l && l.id, 64), name: text(l && l.name, 120) }, l && quelleOk(l.quelle) ? { quelle: l.quelle } : {},
+      // Unterkunft aus Zenithora ohne gefundenen Ort: nur als Text an der Liste
+      l && text(l.unterkunft, 200).trim() ? { unterkunft: text(l.unterkunft, 200).trim() } : {})).filter(l => l.id && l.name);
     const ids = new Set(listen.map(l => l.id));
     const ziele = (d && Array.isArray(d.ziele) ? d.ziele : []).filter(z => z && zielOrt(z.lat, z.lon) && ids.has(z.liste) && text(z.id, 64) && text(z.name, 200)).map(z => ({
       id: text(z.id, 64), liste: z.liste, name: text(z.name, 200), wo: text(z.wo, 200), lat: z.lat, lon: z.lon, notiz: text(z.notiz, 2000), link: zielLink(z.link),
       stich: Array.isArray(z.stich) ? z.stich.filter(s => ZIEL_STICHWORTE.includes(s)) : [], stand: ZIEL_STAND[z.stand] ? z.stand : 'idee',
       wikipedia: text(z.wikipedia, 300), wikidata: /^Q\d+$/.test(z.wikidata || '') ? z.wikidata : '', neu: text(z.neu, 40),
       // von selbst abgehakt: wann und wodurch (Aufzeichnung oder Tagebuch); von Hand gesetzt bleibt beides leer
-      besuchtAm: z.stand === 'besucht' ? text(z.besuchtAm, 40) : '', besuchtWie: z.stand === 'besucht' && ['tour', 'tagebuch'].includes(z.besuchtWie) ? z.besuchtWie : '' }));
+      besuchtAm: z.stand === 'besucht' ? text(z.besuchtAm, 40) : '', besuchtWie: z.stand === 'besucht' && ['tour', 'tagebuch'].includes(z.besuchtWie) ? z.besuchtWie : '',
+      quelle: quelleOk(z.quelle) }));
     return { listen, ziele };
   }
   // Reiseziele, an denen eine Spur oder ein Ort vorbeikam (bis maxM Meter): nur die noch nicht besuchten.
@@ -2940,7 +3094,7 @@ var R = (function () {
   return {
     laengeNorm, abstand, laengen, hoehenmeter, hoehenmeterSpur, gehzeit, eigenesTempo, bewegungStunden, planVergleich, planKandidaten, fahrzeit, laufzeit, zeitFuer, paceText, kmAnsage, gpsSprung, sprungFilter, zielAnsage, autoPause, rundkursPunkte, versatz, zeitText, kmText, tagsLesen, SAC, wegtyp, untergrund, anteile, maxSteigung,
     kinderwagen, schwierigkeit, brouterLesen, linie, auswerten, aufStrecke, rest, ausduennen, gpxSchreiben, gpxLesen, gpxQuelle, gpxProfil, gpxPunktArt, gpxDauer,
-    hinweisText, routenKachel, richtung, abbiegeBefehl, linkSchreiben, linkLesen, ortLinkSchreiben, ortLinkLesen, ORTE, ortArt, overpassAbfrage, orteLesen, wetterText, esc,
+    hinweisText, routenKachel, richtung, abbiegeBefehl, linkSchreiben, linkLesen, ortLinkSchreiben, ortLinkLesen, b64urlKodieren, b64urlLesen, uebergabeLesen, uebergabeZiele, uebergabeTagebuch, einfallNutzlast, zenithoraAdressen, rueckblickNutzlast, ORTE, ortArt, overpassAbfrage, orteLesen, wetterText, esc,
     FAMILIE, familieHalbzeit, STADT, stadtAbfrage, stadtLesen, stadtArt, wikiLink, sonnenuntergang, uhr, zeitplan, gradMinSek, notfallText, abseitsText, gewitterTage, sicherungLesen, gewitterAb, statistik, sicherungTagebuch, tagIso, tagebuchTage, tourZeit, reiseTouren, fotoListe, reiseHeute, tagebuchPruefen, heftSkizze, spurTeile, ortElement, orteUmkreis, orteAusschnitt, abstandZurLinie, streckenRahmen, suchNorm, sucheOffline, rundgangOrdnen, rundgangLaenge, rundgangMinuten, parkplaetze, parkText, wegeAbfrage, wegeLesen, wegText, wegVerlauf, TRAIL_FARBE, TRAIL_TEXT, mtbSkala, trailsAbfrage, trailsAusOverpass, trailsEntpacken, trailsImAusschnitt, trailText, naechsterTrail, mercatorPixel, ordnerName, ordnerListe, STEIL_STUFEN, steigungen, steigungStuecke, alarmPunkte, ORDNER_FARBEN, ordnerFarbe, ordnerFarbeFrei, routenEntpacken, wegeAusPaket, dienstFehler, bbox3857, wegeAusWmt, crc32, zipTeile, zipLesen, bildArt, exifLesen, fotoOrt, packliste, packWetter, wegOrdnen, wegLaenge,
     terrarium, terrariumGitter, meterJePixel, randGitter, randKacheln, aufziehen, lesbarerWinkel, schummerung, warteschlange, hangneigung, hangFarbe, HANG_STUFEN, linienAbstand, hoehenlinien, kachelPixel,
     wikiQuelle, wikiAusWikidata, wikiKurz, oeffnungLesen, oeffnungJetzt, oeffnungBesuch, zeitBis, zeitZwischen, infoPruefen, ohStand, ohDatum, googleOrtLink, tourWetterUrl, wetterStunde, tourWetterText, stoppInfo, fuehrungText, etappen, etappeAusschnitt, telAdresse, bescheidText, ankunftText, tourCheck, notsignalAn, tagesAufteilung, tageVorschlag, tageWahl, unterkunftAbfrage, unterkunftWahl, UNTERKUNFT, gipfelAbfrage, gipfelErreicht, gipfelbuchDazu, gipfelbuchPruefen, gipfelbuchListe, gipfelBesuchGleich, gipfelFotos, GIPFEL_RADIUS, regenTag, DRINNEN, regenAbfrage, regenLesen, anreiseLink,

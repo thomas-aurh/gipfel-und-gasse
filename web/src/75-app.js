@@ -306,6 +306,7 @@ if (NATIV) {
   // Zurück-Taste von Android (MainActivity fragt hier nach): erst Fenster, Kartenwahl, Suche und großes Blatt schließen,
   // dann zum Reiter Planen; erst danach geht die App in den Hintergrund (Navigation läuft weiter)
   window.gugZurueck = function () {
+    if (!$('rueckfrage').hidden) { $('rfNein').click(); return true; }
     if (!$('menue').hidden) { menue(false); return true; }
     if (bildZu()) return true;
     if (document.querySelector('.leaflet-popup')) { karte.closePopup(); return true; }

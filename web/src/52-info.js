@@ -136,6 +136,9 @@ function infoDetail(popup, o, ll, zurueck) {
   merken.title = 'Als Reiseziel merken';
   merken.onclick = ev => { ev.stopPropagation(); karte.closePopup(); zielForm(null, { name: o.name, wo: o.art, lat: o.lat, lon: o.lon, wikipedia: t.wikipedia, wikidata: t.wikidata }); };
   knoepfe.appendChild(merken);
+  // Einfall an Zenithora: Name, Ort, Art als Notiz, Webseite (sonst OpenStreetMap) als Link
+  knoepfe.appendChild(zenithoraKnopf({ titel: o.name, lat: o.lat, lon: o.lon, notiz: o.art,
+    link: web && /^https:\/\//.test(web) ? web : 'https://www.openstreetmap.org/' + o.id }));
   if (zurueck) {
     const z2 = document.createElement('button');
     z2.type = 'button'; z2.className = 'popup-knopf'; z2.textContent = '‹ Liste';

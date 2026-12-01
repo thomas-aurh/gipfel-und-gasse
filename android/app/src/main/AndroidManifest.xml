@@ -30,6 +30,14 @@
                 <data android:scheme="gipfelundgasse" android:host="ort" />
             </intent-filter>
 
+            <!-- Allgemeiner Link: gipfelundgasse://anker/<anker> setzt #<anker> (Reise, Ziele aus Zenithora; OrtLink.java) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="gipfelundgasse" android:host="anker" />
+            </intent-filter>
+
         </activity>
 
         <!-- Navigation und Aufzeichnung bei gesperrtem Bildschirm -->

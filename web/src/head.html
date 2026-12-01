@@ -161,6 +161,16 @@ html.heft #tbHeft{display:block;color:#1c2620;background:#fff;padding:0 2mm;font
 @media print{@page{margin:12mm}}
 #tbBild{position:fixed;inset:0;z-index:3000;background:#000e;display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 #tbBild img{max-width:100%;max-height:100%;object-fit:contain}
+#rueckfrage{position:fixed;inset:0;z-index:2900;background:#0008;display:flex;align-items:center;justify-content:center;padding:16px}
+.rf-karte{background:var(--karte);color:var(--text);border-radius:var(--radius);box-shadow:var(--schatten-gross);padding:16px 18px 6px;width:100%;max-width:420px;max-height:100%;overflow:auto}
+.rf-karte h3{margin:0 0 8px;font-size:18px;line-height:1.3;color:var(--gruen)}
+.rf-karte p{margin:0 0 6px}
+#rfListe{margin:4px 0 6px;padding-left:20px;font-size:14px;color:var(--grau)}
+#rfListe:empty{display:none}
+.rf-karte .knopfreihe .knopf{flex:1 1 auto}
+.liste .aktionen button.zl-zt{color:#a5781a;font-size:18px}
+#tbZtMelden{display:block;width:100%;margin:2px 0 8px;border-color:#d4a017;color:var(--text)}
+html.heft #rueckfrage{display:none!important}
 .bild-nav{position:absolute;top:50%;transform:translateY(-50%);width:48px;height:64px;border:0;border-radius:12px;background:#fff3;color:#fff;font-size:34px;line-height:1}
 .bild-nav.links{left:8px}.bild-nav.rechts{right:8px}
 #tbBildInfo{position:absolute;left:0;right:0;bottom:0;padding:10px 14px calc(12px + env(safe-area-inset-bottom,0px));background:linear-gradient(transparent,#000c);color:#fff;font:14px/1.35 system-ui,sans-serif;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;cursor:default}

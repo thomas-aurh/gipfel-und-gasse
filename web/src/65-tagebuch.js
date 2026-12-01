@@ -295,6 +295,8 @@ async function reiseZeigen(id) {
   tbAnsicht('reise');
   $('tbTitel').textContent = r.name;
   $('tbZeitraum').textContent = zeitraumText(r);
+  // Reise aus Zenithora: Rückblick (Touren, km, Gipfel, Fotos …) dorthin melden
+  $('tbZtMelden').hidden = !/^zenithora:/.test(r.quelle || '');
   delete $('tbReiseLoeschen').dataset.sicher;
   $('tbReiseLoeschen').textContent = '🗑';
   tbUrlsFrei();
@@ -370,6 +372,21 @@ $('tbReiseForm').onsubmit = ev => {
   if (!tagebuchSchreiben(d)) return;
   reiseZeigen(id || d.reisen[d.reisen.length - 1].id);
 };
+$('tbZtMelden').onclick = () => {
+  const d = tagebuchLesen(), r = d.reisen.find(x => x.id === TB.reise);
+  const n = r && R.rueckblickNutzlast(r, tourenLesen(), gipfelbuchLesen(), d.eintraege);
+  if (!n) return;
+  melde('↩ An Zenithora: ' + n.touren + (n.touren === 1 ? ' Tour' : ' Touren') + ', ' + String(n.km).replace('.', ',') + ' km, ' + n.gipfel.length + ' Gipfel, ' + n.fotos + ' Fotos.', 5);
+  zenithoraSenden(n, 'rueckblick');
+};
+// Reise aus Zenithora (#reise-…): anlegen, wenn es noch keine aus derselben Zenithora-Reise gibt; { reise, neu } oder null
+function tagebuchUebernehmen(ue) {
+  const d = tagebuchLesen(), erg = R.uebergabeTagebuch(d, ue, () => 'r' + tbId());
+  if (!erg || !erg.neu) return erg;
+  if (!tagebuchSchreiben(d)) return null;
+  if (typeof seite !== 'undefined' && seite === 'tagebuch' && TB.ansicht === 'liste') tagebuchZeigen();
+  return erg;
+}
 $('tbZurueck').onclick = () => { TB.reise = null; TB.ansicht = 'liste'; tagebuchZeigen(); };
 $('tbReiseLoeschen').onclick = async () => {
   const b = $('tbReiseLoeschen');

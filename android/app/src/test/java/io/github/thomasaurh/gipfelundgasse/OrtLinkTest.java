@@ -18,4 +18,38 @@ public class OrtLinkTest {
         assertNull(OrtLink.anker("gipfelundgasse", "ort", "/47.6_11.34~a b"));
     }
     @Test public void leer() { assertNull(OrtLink.anker("gipfelundgasse", "ort", null)); assertNull(OrtLink.anker("gipfelundgasse", "ort", "/")); }
+
+    // Allgemeiner Anker gipfelundgasse://anker/<anker>
+    @Test public void ankerReise() {
+        assertEquals("#reise-eyJ2IjoxfQ", OrtLink.anker("gipfelundgasse", "anker", "/reise-eyJ2IjoxfQ"));
+        assertEquals("#ziele-ab_CD-12", OrtLink.anker("gipfelundgasse", "anker", "/ziele-ab_CD-12"));
+    }
+    @Test public void ankerOrtUndTour() {
+        assertEquals("#ort-47.6_11.34~Kochel%20(See)", OrtLink.anker("gipfelundgasse", "anker", "/ort-47.6_11.34~Kochel%20(See)"));
+        assertEquals("#tour-x.y!z*'", OrtLink.anker("gipfelundgasse", "anker", "/tour-x.y!z*'"));
+    }
+    @Test public void ankerLaenge() {
+        StringBuilder s = new StringBuilder("reise-");
+        while (s.length() < 8000) s.append('A');
+        assertEquals("#" + s, OrtLink.anker("gipfelundgasse", "anker", "/" + s));
+        assertNull(OrtLink.anker("gipfelundgasse", "anker", "/" + s + "A"));
+    }
+    @Test public void ankerFremdeZeichen() {
+        assertNull(OrtLink.anker("gipfelundgasse", "anker", "/reise-a\"b"));
+        assertNull(OrtLink.anker("gipfelundgasse", "anker", "/reise-<script>"));
+        assertNull(OrtLink.anker("gipfelundgasse", "anker", "/reise-a b"));
+        assertNull(OrtLink.anker("gipfelundgasse", "anker", "/reise-a/b"));
+        assertNull(OrtLink.anker("gipfelundgasse", "anker", "/reise-a#b"));
+        assertNull(OrtLink.anker("gipfelundgasse", "anker", "/reise-a?b"));
+        assertNull(OrtLink.anker("gipfelundgasse", "anker", "/reise-a+b=="));
+        assertNull(OrtLink.anker("gipfelundgasse", "anker", "/reise-a\\b"));
+    }
+    @Test public void ankerLeer() {
+        assertNull(OrtLink.anker("gipfelundgasse", "anker", null));
+        assertNull(OrtLink.anker("gipfelundgasse", "anker", ""));
+        assertNull(OrtLink.anker("gipfelundgasse", "anker", "/"));
+        assertNull(OrtLink.anker("gipfelundgasse", "anker", "/-reise"));
+        assertNull(OrtLink.anker("gipfelundgasse", "anker", "reise-abc"));
+    }
+    @Test public void ankerFremdesSchema() { assertNull(OrtLink.anker("zenithora", "anker", "/reise-abc")); }
 }

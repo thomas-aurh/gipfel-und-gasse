@@ -457,6 +457,15 @@ function pruef(name, bed, info) {
   pruef('Info: zurück zur Liste', (await page.$$('.info-liste button')).length === 2);
   const gStelle = await page.evaluate(() => { const a = [...document.querySelectorAll('.leaflet-popup a')].find(x => x.textContent.includes('Diese Stelle in Google Maps')); return a && a.href; });
   pruef('Info: jede Stelle auch in Google Maps (Ausweg, wenn Overpass ausfällt)', !!gStelle && /query=\d+\.\d+%2C\d+\.\d+/.test(gStelle), gStelle);
+  // Einfall an Zenithora aus dem Info-Fenster: Name, Ort, Art als Notiz, Webseite bzw. OpenStreetMap als Link; im Browser die Web-Seite
+  await page.evaluate(() => { window.__geoeffnet = []; window.gugOeffne = (u, art) => window.__geoeffnet.push([art, u]); });
+  await page.click('.info-liste button >> nth=0');
+  await page.click('.leaflet-popup button:has-text("An Zenithora")');
+  const infoZt = await page.evaluate(() => window.__geoeffnet);
+  const infoEinfall = infoZt.length === 1 && infoZt[0][0] === 'web' && infoZt[0][1].startsWith('https://thomas-aurh.github.io/zenithora/#einfall-') ? RR.b64urlLesen(infoZt[0][1].split('#einfall-')[1]) : null;
+  pruef('Info: ✦ An Zenithora öffnet die Web-Seite von Zenithora mit dem Einfall', !!infoEinfall && infoEinfall.v === 1 && infoEinfall.quelle === 'gipfelundgasse' &&
+    infoEinfall.titel === 'Schloss Test' && infoEinfall.notiz === 'Burg oder Schloss' && /^https:\/\//.test(infoEinfall.link) && typeof infoEinfall.lat === 'number' && typeof infoEinfall.lon === 'number', [infoZt, infoEinfall]);
+  await page.click('.leaflet-popup button:has-text("Liste")');
   // als Reiseziel merken: Formular mit Name und Ort aus dem Info-Fenster
   await page.click('.info-liste button >> nth=0');
   await page.click('.leaflet-popup button:has-text("Merken")');
@@ -1596,6 +1605,147 @@ function pruef(name, bed, info) {
   pruef('Ort-Link: keine Fehler', olFehler.length === 0, olFehler);
   await olCtx.close();
 
+  // ---------- Übergabe aus Zenithora: #reise-…, #ziele-… (Rückfrage, Liste, Tagebuch, nichts doppelt), Einfall „✦ An Zenithora“ ----------
+  // neutrale Beispiele (öffentliches Repo); die Unterkunft ohne Koordinaten findet die nachgebildete Ortssuche („Testgipfel“)
+  const ueReise = RR.b64urlKodieren({ v: 1, quelle: 'zenithora', id: 'reise-7', titel: 'Seen und Täler', von: '2027-08-14', bis: '2027-08-24',
+    ziele: [{ name: 'Badesee (Idee)', lat: 47.60, lon: 11.34, notiz: 'früh hin', link: 'https://beispiel.example/see' }, { name: 'Talschluss', lat: 47.65, lon: 11.30 }],
+    unterkunft: { name: 'Ferienwohnung am See', adresse: 'Musterweg 1, Beispielort' } });
+  const ueZiele = RR.b64urlKodieren({ v: 1, quelle: 'zenithora', id: 'merkliste', liste: 'Zenithora – Merkliste', ziele: [{ name: 'Burgruine', lat: 47.70, lon: 11.45, notiz: 'Aussicht' }] });
+  const ueCtx = await browser.newContext({ viewport: { width: 1280, height: 820 } });
+  await dienste(ueCtx);
+  await ueCtx.addInitScript(() => { window.__geoeffnet = []; window.gugOeffne = (u, art) => window.__geoeffnet.push([art, u]); });
+  const pue = await ueCtx.newPage();
+  const ueFehler = [];
+  pue.on('pageerror', e => ueFehler.push(e.message));
+  const ueDaten = () => pue.evaluate(() => ({ ziele: JSON.parse(localStorage.getItem('gug.ziele') || '{"listen":[],"ziele":[]}'), tb: JSON.parse(localStorage.getItem('gug.tagebuch') || '{"reisen":[]}') }));
+  await pue.goto(url + '#reise-' + ueReise);
+  await pue.waitForSelector('#rueckfrage:not([hidden])', { timeout: 8000 }).catch(() => {});
+  const rf1 = await pue.evaluate(() => [document.getElementById('rfTitel').textContent, document.getElementById('rfText').textContent, document.getElementById('rfListe').textContent]);
+  pruef('Reise aus Zenithora: Rückfrage mit Titel, Zeitraum und Zahl der Ziele', rf1[0] === 'Reise aus Zenithora übernehmen?' && rf1[1] === '„Seen und Täler“ · 14.08.2027 – 24.08.2027 · 2 Ziele' &&
+    rf1[2].includes('neue Liste „Seen und Täler“') && rf1[2].includes('Ferienwohnung am See') && rf1[2].includes('Reise mit Zeitraum anlegen'), rf1);
+  pruef('Reise aus Zenithora: Adresse gleich ohne Anker, vor der Antwort nichts gespeichert', !(await pue.evaluate(() => location.hash)) && (await ueDaten()).ziele.ziele.length === 0);
+  await pue.screenshot({ path: path.join(OUT, '50-zenithora-rueckfrage.png') });
+  await pue.click('#rfJa');
+  await pue.waitForFunction(() => document.getElementById('meldung').textContent.startsWith('✦'), null, { timeout: 8000 }).catch(() => {});
+  let ud = await ueDaten();
+  const ueListe = ud.ziele.listen.find(l => l.quelle === 'zenithora:reise-7');
+  pruef('Reise aus Zenithora: Liste mit drei Zielen (geplant), Unterkunft über die Ortssuche mit Stichwort', !!ueListe && ueListe.name === 'Seen und Täler' && ud.ziele.ziele.length === 3 &&
+    ud.ziele.ziele.every(z => z.liste === ueListe.id && z.stand === 'geplant' && z.quelle === 'zenithora:reise-7') &&
+    ud.ziele.ziele.some(z => z.name === 'Ferienwohnung am See' && z.stich.includes('Unterkunft') && z.lat === 47.6262 && z.notiz === 'Musterweg 1, Beispielort') &&
+    ud.ziele.ziele.some(z => z.name === 'Badesee (Idee)' && z.notiz === 'früh hin' && z.link === 'https://beispiel.example/see'), ud.ziele);
+  pruef('Reise aus Zenithora: Reise im Tagebuch mit Zeitraum', ud.tb.reisen.length === 1 && ud.tb.reisen[0].name === 'Seen und Täler' && ud.tb.reisen[0].von === '2027-08-14' &&
+    ud.tb.reisen[0].bis === '2027-08-24' && ud.tb.reisen[0].quelle === 'zenithora:reise-7', ud.tb);
+  pruef('Reise aus Zenithora: Meldung, Reiseziele-Liste gewählt, ⭐ auf der Karte', (await pue.textContent('#meldung')).includes('Neue Liste „Seen und Täler“ mit 3 Zielen') &&
+    (await pue.textContent('#meldung')).includes('Reise im Tagebuch angelegt') && (await pue.inputValue('#zlListe')) === ueListe.id && (await pue.$$('.zl-mk')).length === 3, await pue.textContent('#meldung'));
+  // derselbe Link noch einmal (Seite offen, hashchange): Rückfrage sagt „abgleichen“, danach nichts doppelt
+  await pue.evaluate(t => { location.hash = '#reise-' + t; }, ueReise);
+  await pue.waitForSelector('#rueckfrage:not([hidden])', { timeout: 5000 }).catch(() => {});
+  const rf2 = await pue.textContent('#rfListe');
+  pruef('Reise zum zweiten Mal: Rückfrage nennt Abgleich und die Reise im Tagebuch', rf2.includes('wird abgeglichen') && rf2.includes('steht schon drin'), rf2);
+  await pue.click('#rfJa');
+  await pue.waitForFunction(() => document.getElementById('meldung').textContent.includes('abgeglichen'), null, { timeout: 8000 }).catch(() => {});
+  ud = await ueDaten();
+  pruef('Reise zum zweiten Mal: keine zweite Liste, keine doppelten Ziele, keine zweite Reise', ud.ziele.listen.length === 1 && ud.ziele.ziele.length === 3 && ud.tb.reisen.length === 1 &&
+    (await pue.textContent('#meldung')).includes('0 neu, 3 aktualisiert, 0 entfernt'), [ud.ziele.listen.length, ud.ziele.ziele.length, ud.tb.reisen.length, await pue.textContent('#meldung')]);
+  // Merkliste: Abbrechen legt nichts an, danach übernehmen (Stand Idee)
+  await pue.evaluate(t => { location.hash = '#ziele-' + t; }, ueZiele);
+  await pue.waitForSelector('#rueckfrage:not([hidden])', { timeout: 5000 }).catch(() => {});
+  pruef('Merkliste aus Zenithora: Rückfrage', (await pue.textContent('#rfTitel')) === 'Merkliste aus Zenithora übernehmen?' && (await pue.textContent('#rfText')) === '„Zenithora – Merkliste“ · 1 Ziel', await pue.textContent('#rfText'));
+  await pue.click('#rfNein');
+  pruef('Merkliste: Abbrechen legt nichts an', await pue.isHidden('#rueckfrage') && (await ueDaten()).ziele.listen.length === 1);
+  await pue.evaluate(t => { location.hash = '#ziele-' + t; }, ueZiele);
+  await pue.waitForSelector('#rueckfrage:not([hidden])', { timeout: 5000 }).catch(() => {});
+  await pue.click('#rfJa');
+  await pue.waitForFunction(() => document.getElementById('meldung').textContent.includes('Merkliste'), null, { timeout: 5000 }).catch(() => {});
+  ud = await ueDaten();
+  const ueMerk = ud.ziele.listen.find(l => l.quelle === 'zenithora:merkliste');
+  pruef('Merkliste: eigene Liste, Ziel als Idee, kein Tagebuch', !!ueMerk && ueMerk.name === 'Zenithora – Merkliste' && ud.ziele.ziele.filter(z => z.liste === ueMerk.id).length === 1 &&
+    ud.ziele.ziele.find(z => z.liste === ueMerk.id).stand === 'idee' && ud.tb.reisen.length === 1, ud.ziele);
+  // ungültige Nutzlast: still übergangen (keine Rückfrage, keine Meldung, nichts angelegt), Anker weg
+  await pue.evaluate(() => { document.getElementById('meldung').textContent = ''; });
+  const ueVorher = JSON.stringify(await ueDaten());
+  for (const kaputt of ['#reise-' + RR.b64urlKodieren({ v: 2, quelle: 'zenithora', id: 'x', titel: 'T' }), '#reise-!!', '#ziele-' + RR.b64urlKodieren({ v: 1, quelle: 'zenithora', id: 'a b' }), '#reise-e30']) {
+    await pue.evaluate(h => { location.hash = h; }, kaputt);
+    await pue.waitForTimeout(150);
+  }
+  pruef('Ungültige Nutzlast: still übergangen, Anker weg', await pue.isHidden('#rueckfrage') && !(await pue.textContent('#meldung')) && JSON.stringify(await ueDaten()) === ueVorher &&
+    !(await pue.evaluate(() => location.hash)), await pue.textContent('#meldung'));
+  // Einfall an Zenithora aus der Reiseziele-Liste (✦) und aus dem Fenster eines Ziels: im Browser die Web-Seite
+  await pue.selectOption('#zlListe', ueListe.id);
+  await pue.click('#zlZiele li:has-text("Badesee") button[aria-label="An Zenithora"]');
+  let ueOffen = await pue.evaluate(() => window.__geoeffnet);
+  const ueEinfall = ueOffen.length === 1 && ueOffen[0][0] === 'web' && ueOffen[0][1].startsWith('https://thomas-aurh.github.io/zenithora/#einfall-') ? RR.b64urlLesen(ueOffen[0][1].split('#einfall-')[1]) : null;
+  pruef('Reiseziel ✦ An Zenithora: Web-Seite mit Name, Ort, Notiz und Link', JSON.stringify(ueEinfall) === JSON.stringify({ v: 1, quelle: 'gipfelundgasse', titel: 'Badesee (Idee)', lat: 47.6, lon: 11.34,
+    notiz: 'früh hin', link: 'https://beispiel.example/see' }), [ueOffen, ueEinfall]);
+  await pue.click('#zlZiele li:has-text("Talschluss") .was');
+  await pue.waitForSelector('.leaflet-popup:has-text("Talschluss")', { timeout: 5000 });
+  await pue.click('.leaflet-popup button:has-text("An Zenithora")');
+  ueOffen = await pue.evaluate(() => window.__geoeffnet);
+  pruef('Reiseziel-Fenster: ✦ An Zenithora', ueOffen.length === 2 && RR.b64urlLesen(ueOffen[1][1].split('#einfall-')[1]).titel === 'Talschluss', ueOffen);
+  pruef('Übergabe: keine Skriptfehler', ueFehler.length === 0, ueFehler);
+  await ueCtx.close();
+  // Android-Browser (ohne App-Brücke): intent://-Link mit der Web-Seite als Ersatz; Rückfrage am Telefon als Bild
+  const ueTel = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
+    userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36' });
+  await dienste(ueTel);
+  await ueTel.addInitScript(() => { window.__geoeffnet = []; window.gugOeffne = (u, art) => window.__geoeffnet.push([art, u]); });
+  const put = await ueTel.newPage();
+  await put.goto(url + '#reise-' + ueReise);
+  await put.waitForSelector('#rueckfrage:not([hidden])', { timeout: 8000 }).catch(() => {});
+  await put.waitForTimeout(300);
+  await put.screenshot({ path: path.join(OUT, '51-zenithora-rueckfrage-telefon.png') });
+  const rfBox = await put.evaluate(() => { const r = document.querySelector('.rf-karte').getBoundingClientRect(); return [r.left, r.right, document.documentElement.scrollWidth]; });
+  pruef('Telefon: Rückfrage passt in die Breite', rfBox[0] >= 8 && rfBox[1] <= 390 - 8 && rfBox[2] <= 390, rfBox);
+  await put.click('#rfJa');
+  await put.waitForFunction(() => document.getElementById('meldung').textContent.startsWith('✦'), null, { timeout: 8000 }).catch(() => {});
+  await put.waitForTimeout(400);
+  await put.screenshot({ path: path.join(OUT, '52-zenithora-uebernommen-telefon.png') });
+  pruef('Telefon: nach dem Übernehmen die Karte mit den Zielen', (await put.evaluate(() => document.body.dataset.seite)) === 'karte' && (await put.$$('.zl-mk')).length === 3);
+  await put.click('.zl-mk >> nth=0');
+  await put.waitForSelector('.leaflet-popup button:has-text("An Zenithora")', { timeout: 5000 });
+  await put.click('.leaflet-popup button:has-text("An Zenithora")');
+  const telOffen = await put.evaluate(() => window.__geoeffnet);
+  await put.click('.leaflet-popup-close-button');
+  await zuSeite(put, 'ziele');
+  await put.waitForTimeout(300);
+  await (await put.$('#zlZiele')).screenshot({ path: path.join(OUT, '53-zenithora-liste-telefon.png') });
+  pruef('Telefon: Reiseziele-Liste mit ✦ je Ziel', (await put.$$('#zlZiele li button[aria-label="An Zenithora"]')).length === 3);
+  pruef('Android-Browser: intent-Link mit Paket und Web-Seite als Ersatz', telOffen.length === 1 && telOffen[0][0] === 'intent' && /^intent:\/\/einfall\/[A-Za-z0-9_-]+#Intent;scheme=zenithora;package=io\.github\.thomasaurh\.zenithora;S\.browser_fallback_url=https%3A%2F%2Fthomas-aurh\.github\.io%2Fzenithora%2F%23einfall-[A-Za-z0-9_-]+;end$/.test(telOffen[0][1]), telOffen);
+  // Rückblick nach der Reise: Aufzeichnungen und Gipfel im Zeitraum der übernommenen Reise, dazu eine Reise ohne Zenithora-Herkunft
+  await put.evaluate(() => {
+    const t = (tag, std) => new Date(2027, 7, tag, std, 0).getTime();
+    const aufz = (id, name, t0, min, meter, auf) => { const spur = [];
+      for (let i = 0; i <= min * 2; i++) spur.push([47.6 + i * 1e-4, 11.3, 700, t0 + i * 30000]);
+      return { id, name, datum: new Date(t0).toISOString(), profil: 'wandern', art: 'aufzeichnung', wps: null, stuecke: null, spur, kurz: { laenge: meter, auf, ab: auf, zeit: 9 } }; };
+    const touren = JSON.parse(localStorage.getItem('gug.touren') || '[]').concat([aufz('rb1', 'Seerunde', t(15, 9), 120, 8240, 421), aufz('rb2', 'Talwanderung', t(17, 10), 90, 12345, 600),
+      aufz('rb3', 'Vorher', t(10, 10), 60, 5000, 100)]);
+    localStorage.setItem('gug.touren', JSON.stringify(touren));
+    localStorage.setItem('gug.gipfelbuch', JSON.stringify({ gipfel: { n77: { name: 'Testspitze', ele: 1800, lat: 47.61, lon: 11.3, besuche: [{ datum: new Date(t(17, 12)).toISOString(), tour: 'rb2', name: 'Talwanderung' }] } }, geprueft: ['rb1', 'rb2', 'rb3'] }));
+    const tb = JSON.parse(localStorage.getItem('gug.tagebuch'));
+    tb.reisen.push({ id: 'reigen', name: 'Eigene Reise', von: '2027-08-14', bis: '2027-08-24' });
+    tb.eintraege.push({ id: 'e1', reise: tb.reisen[0].id, zeit: t(15, 20), text: 'Am See', fotos: [] }, { id: 'e2', reise: tb.reisen[0].id, zeit: t(17, 20), text: 'Im Tal', fotos: [] });
+    localStorage.setItem('gug.tagebuch', JSON.stringify(tb));
+  });
+  await zuSeite(put, 'tagebuch');
+  await put.click('#tbReisen li:has-text("Eigene Reise") .was');
+  pruef('Rückblick: Reise ohne Zenithora-Herkunft hat keinen Knopf', await put.isVisible('#tbTitel') && (await put.textContent('#tbTitel')) === 'Eigene Reise' && await put.isHidden('#tbZtMelden'));
+  await put.click('#tbZurueck');
+  await put.click('#tbReisen li:has-text("Seen und Täler") .was');
+  await put.waitForSelector('#tbZtMelden:not([hidden])', { timeout: 5000 }).catch(() => {});
+  await put.waitForTimeout(300);
+  await put.screenshot({ path: path.join(OUT, '54-zenithora-rueckblick-telefon.png') });
+  pruef('Rückblick: Knopf „↩ An Zenithora melden“ an der Reise aus Zenithora', await put.isVisible('#tbZtMelden') && (await put.textContent('#tbZtMelden')) === '↩ An Zenithora melden');
+  await put.click('#tbZtMelden');
+  const rbOffen = (await put.evaluate(() => window.__geoeffnet)).slice(1);
+  const rbTeil = rbOffen.length === 1 && rbOffen[0][0] === 'intent' ? /^intent:\/\/rueckblick\/([A-Za-z0-9_-]+)#Intent;scheme=zenithora;package=io\.github\.thomasaurh\.zenithora;S\.browser_fallback_url=([^;]+);end$/.exec(rbOffen[0][1]) : null;
+  const rbN = rbTeil ? RR.b64urlLesen(rbTeil[1]) : null;
+  pruef('Rückblick: intent-Link mit Host rueckblick und Web-Seite als Ersatz', !!rbTeil && decodeURIComponent(rbTeil[2]) === 'https://thomas-aurh.github.io/zenithora/#rueckblick-' + rbTeil[1], rbOffen);
+  pruef('Rückblick: Nutzlast mit Reise-Kennung, Touren, Summen, Gipfeln, Einträgen und Tagen', !!rbN && rbN.v === 1 && rbN.quelle === 'gipfelundgasse' && rbN.reise === 'reise-7' &&
+    rbN.titel === 'Seen und Täler' && rbN.von === '2027-08-14' && rbN.bis === '2027-08-24' && rbN.touren === 2 && rbN.km === 20.6 && rbN.hm === 1021 && rbN.stunden === 3.5 &&
+    rbN.gipfel.join() === 'Testspitze' && rbN.fotos === 0 && rbN.eintraege === 2 &&
+    JSON.stringify(rbN.tage) === JSON.stringify([{ tag: '2027-08-15', tour: 'Seerunde', km: 8.2, hm: 421 }, { tag: '2027-08-17', tour: 'Talwanderung', km: 12.3, hm: 600 }]), rbN);
+  await ueTel.close();
+
   // ---------- Android-App: Oberfläche mit nachgebildetem Navi-Plugin ----------
   const bruecke = require('./bruecke');
   const UA_ANDROID = v => 'Mozilla/5.0 (Linux; Android ' + v + '; Pixel) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/140.0.0.0 Mobile Safari/537.36';
@@ -1956,6 +2106,26 @@ function pruef(name, bed, info) {
   await pa2.waitForTimeout(300);
   const druckA = (await pa2.evaluate(() => window.__navi.aufrufe)).find(x => x[0] === 'drucken');
   pruef('App: Drucken über Android im Druckzustand, danach zurück', druckA[1].druck === true && !(await pa2.evaluate(() => document.body.classList.contains('druck'))));
+  // App: Rückfrage aus einem Link schließt die Zurück-Taste; ✦ An Zenithora erst über das App-Schema, nach 1,5 s die Web-Seite (Zenithora fehlt)
+  await pa2.evaluate(t => { location.hash = '#ziele-' + t; }, ueZiele);
+  await pa2.waitForSelector('#rueckfrage:not([hidden])', { timeout: 5000 }).catch(() => {});
+  const zrRf = await pa2.evaluate(() => window.gugZurueck());
+  pruef('App: Zurück-Taste schließt die Rückfrage, nichts übernommen', zrRf === true && await pa2.isHidden('#rueckfrage') &&
+    !(await pa2.evaluate(() => (JSON.parse(localStorage.getItem('gug.ziele') || '{"listen":[]}').listen || []).some(l => l.quelle))));
+  await pa2.evaluate(() => {
+    window.__geoeffnet = []; window.gugOeffne = (u, art) => window.__geoeffnet.push([art, u, Date.now()]);
+    const d = JSON.parse(localStorage.getItem('gug.ziele') || '{"listen":[],"ziele":[]}');
+    d.listen.push({ id: 'zt', name: 'Für Zenithora' });
+    d.ziele.push({ id: 'zt1', liste: 'zt', name: 'Wasserfall', lat: 47.62, lon: 11.31, notiz: '', link: '', stich: [], stand: 'idee' });
+    localStorage.setItem('gug.ziele', JSON.stringify(d)); localStorage.setItem('gug.zielListe', JSON.stringify('zt'));
+  });
+  await zuSeite(pa2, 'ziele');
+  await pa2.click('#zlZiele li:has-text("Wasserfall") button[aria-label="An Zenithora"]');
+  await pa2.waitForTimeout(1800);
+  const appOffen = await pa2.evaluate(() => window.__geoeffnet);
+  pruef('App: ✦ An Zenithora öffnet zenithora://einfall/…, nach 1,5 s die Web-Seite', appOffen.length === 2 && appOffen[0][0] === 'app' && /^zenithora:\/\/einfall\/[A-Za-z0-9_-]+$/.test(appOffen[0][1]) &&
+    RR.b64urlLesen(appOffen[0][1].slice(20)).titel === 'Wasserfall' && appOffen[1][0] === 'web' && appOffen[1][1] === 'https://thomas-aurh.github.io/zenithora/#einfall-' + appOffen[0][1].slice(20) &&
+    appOffen[1][2] - appOffen[0][2] >= 1400, appOffen);
   pruef('App: keine Skriptfehler', appFehler.length === 0, appFehler);
   await appCtx.close();
 
