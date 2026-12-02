@@ -267,15 +267,6 @@ Ab Android 16 wird „Navigation läuft“ zusätzlich als Live-Anzeige gezeigt;
 stehen, ob sie das tut, entscheidet das System. Die dauerhafte Mitteilung selbst gibt Android nie an die Uhr weiter.
 Einstellen lässt sich der Kanal „Hinweise an die Uhr“ in den Android-Einstellungen der App.
 
-**Karte auf der Uhr mit GlanceMap:** Wer am Handgelenk eine Karte samt Route sehen will, kann die freie Wear-OS-App
-[GlanceMap](https://github.com/GlanceMap/GlanceMap) (MIT, Offline-Karten im Mapsforge-Format, z. B. von OpenAndroMaps)
-daneben nutzen; sie zeichnet nicht auf, das bleibt bei Gipfel & Gasse. Aus den
-[Releases](https://github.com/GlanceMap/GlanceMap/releases) die „Companion“-APK aufs Handy und die „Wear“-APK auf die Uhr
-(per WLAN-ADB: auf der Uhr Entwickleroptionen › Kabelloses Debugging, am PC `adb pair`, `adb connect`, `adb install`).
-Eine Tour kommt so hinüber: in Gipfel & Gasse „GPX“ antippen, im Teilen-Menü GlanceMap wählen; die Begleit-App nimmt
-GPX-Dateien an und schickt sie an die Uhr. Führen beide Apps gleichzeitig, kommt jeder Hinweis doppelt: für eine Tour
-entweder „⌚ Hinweise an die Uhr“ oder GlanceMap. Noch nicht am Pixel ausprobiert.
-
 ## Aufbau
 
 | Ordner | Inhalt |
