@@ -23,7 +23,8 @@ Gepflegt beim Session-Abschluss (Skill `projekt-abschluss`).
   vibriert, obwohl der Kanal „Hinweise an die Uhr“ auf dem Handy ohne Vibration ist (sonst dort Vibration einschalten
   oder die Vorgabe ändern); ob die Live-Anzeige von „Navigation läuft“ auf der Uhr erscheint; ob eine ersetzte
   Mitteilung erneut vibriert; ob Pfeile und Emoji auf der Uhr lesbar sind; ob „🔊 Ansagen an“ an der Uhr erscheint und
-  wirkt. Stufe 2 (eigene Wear-OS-App) erst nach diesem Test entscheiden.
+  wirkt. Danach GlanceMap ausprobieren (siehe Entscheidungen, 02.12.): erscheint es im Teilen-Menü bei „GPX“, kommt
+  die Tour auf die Uhr, ist die Karte lesbar. Stufe 2 (eigene Wear-OS-App) erst nach beiden Tests entscheiden.
 - **Unterwegs neu (18.11., PR #126, Bau 319):** Aktivität (Wandern, Spaziergang, Laufen, Rad, MTB), Beenden speichert
   gleich, ⏸ Pause von Hand, Tempo jetzt und Höhe, Kilometer-Liste. Geprüft in Einheitstests (Web und Java `AutoPauseTest`)
   und im Klicktest (Browser und App mit nachgebildetem Dienst), Handybreite als Bild angesehen. Thomas am 18.11. auf dem
@@ -229,6 +230,13 @@ Gepflegt beim Session-Abschluss (Skill `projekt-abschluss`).
   eigenen Kanal (Handy ohne Ton und Vibration, 60 s, Symbol davor) und Live-Anzeige für „Navigation läuft“, Schalter
   Vorgabe aus. Verworfen vorerst: eigene Uhr-App über die Data Layer (blind gebaut ohne Uhr und Emulator, Installation
   nur per WLAN-ADB), Vibration auf dem Handy (brummt in der Tasche bei jeder Abzweigung).
+- **Karte auf der Uhr: GlanceMap daneben, kein Code übernommen** (02.12.): [GlanceMap](https://github.com/GlanceMap/GlanceMap)
+  (MIT, Kotlin, Wear-OS-App mit Begleit-App, Mapsforge-Karten, BRouter, GPX-Führung, keine Aufzeichnung; v1.3.0 vom
+  29.11., kleines Projekt) deckt Stufe 2 ab. Code daraus einbauen hieße eine eigene Uhr-App, blind gebaut, also wie am
+  24.11. verworfen. Ohne Code geht der Weg schon: Der GPX-Export der App teilt `application/gpx+xml` über `ACTION_SEND`,
+  die Begleit-App hat dafür einen Intent-Filter (laut ihrem Manifest, nicht am Gerät geprüft). Installation aus den
+  GitHub-Releases, die Uhr-APK per WLAN-ADB; ob es im Play Store steht, war nicht prüfbar. Doppelte Hinweise, wenn beide
+  Apps führen: eins von beiden je Tour (README, Abschnitt Uhr).
 - **Android-Namen gegen compileSdk 36 prüfen** (24.11.): `Notification.EXTRA_REQUEST_PROMOTED_ONGOING` kam erst mit
   API 37, der Bau war rot. Vor dem Einsatz eines neuen Android-Namens „Added in API level“ nachsehen; jüngere Extras als
   Text (`"android.requestPromotedOngoing"`) mit `SDK_INT`-Abfrage. Reines Java (z. B. `NaviRechnen`) lässt sich in der
