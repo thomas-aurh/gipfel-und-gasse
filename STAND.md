@@ -448,6 +448,8 @@ Gepflegt beim Session-Abschluss (Skill `projekt-abschluss`).
 
 ## Erledigt
 
+- **02.12. (PR #136, nur Doku)** GlanceMap (freie Wear-OS-App) geprüft: kein Code übernommen, als Karte am Handgelenk
+  neben der App in README (Abschnitt Uhr) und Entscheidungen; der GPX-Export kommt über das Teilen-Menü hinüber.
 - **01.12. (PR #134, Bau 339)** Übergabe mit Zenithora: `#reise-…` und `#ziele-…` nach Rückfrage in Reiseziele und Reisetagebuch,
   derselbe Link zweimal legt nichts doppelt an; „✦ An Zenithora“ im Info-Fenster, im Fenster eines Reiseziels und in der
   Liste; Android nimmt `gipfelundgasse://anker/<anker>` an (Intent-Filter, `OrtLink.anker`). Nach der Reise meldet
