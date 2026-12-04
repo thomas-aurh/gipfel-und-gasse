@@ -5,6 +5,10 @@ Gepflegt beim Session-Abschluss (Skill `projekt-abschluss`).
 
 ## Offen
 
+- **Kartenpakete mit doppelter Kachel (04.12., PR #141):** Der Monatsbau am 04.12. brach ab, weil Oberbayern und Allgäu
+  beide `E10_N45.rd5` (verschiedene Dateien) in die Routing-Probe legten. Die Probe nimmt jetzt nur die erste. Geprüft nur
+  lokal mit Testdateien; der PR-Lauf hatte die Kachel nur einmal. Der Neubau von Hand auf `main` (04.12., 18:30 UTC)
+  lief beim Abschluss noch: Release `kartenpakete` danach messen (Datum von `pakete.json`).
 - **Erinnerung an die Sicherung (04.12.):** Einheitstests und Klicktest, Hinweis am Telefon als Bild angesehen. Nicht
   geprüft am Pixel: In der App gilt die Sicherung als gemacht, sobald das Teilen-Menü aufgeht, auch wenn man es abbricht
   (die Seite erfährt das nicht). Geänderte Touren zählen nicht als neu.
@@ -215,6 +219,10 @@ Gepflegt beim Session-Abschluss (Skill `projekt-abschluss`).
 
 ## Entscheidungen
 
+- **Zenithora nur aus einer Session mit Zenithora als Start-Repo ändern** (04.12., gemessen): Eine Session, die mit
+  Gipfel & Gasse startet und Zenithora erst nachträglich dazuholt, kann es lesen und klonen, aber nicht pushen (403
+  „Claude doesn't have GitHub access“), auch nach Neuverbinden von GitHub; eine daraus gestartete Kind-Session erbt die
+  Sperre. Den Commit über die API am Push vorbei hochzuladen ist verworfen (Umweg um eine Sperre).
 - **Übergabe mit Zenithora über Anker** (01.12., Format mit Zenithora abgestimmt, steht in `web/README.md`): Nutzlast als
   JSON → UTF-8 → base64url ohne `=`, `v: 1`, streng geprüft; `#reise-…` und `#ziele-…` herein, `#einfall-…` hinaus. Anker
   statt eigener Pfade, weil die Web-App eine einzige Datei auf GitHub Pages ist (keine Pfade, kein Server; der Anker geht
@@ -451,6 +459,11 @@ Gepflegt beim Session-Abschluss (Skill `projekt-abschluss`).
 
 ## Erledigt
 
+- **04.12. (PRs #139 bis #142, Bau 355)** Tourwetter mit Nullgradgrenze, Schneefall statt Regen über der
+  Schneefallgrenze und UV-Index samt Rat (Grödel, Sonnencreme in der Packliste) (#139); Prüfrunde am Pixel als
+  [`docs/pruefrunde.md`](docs/pruefrunde.md) (#140); Routing-Probe der Kartenpakete übersteht dieselbe Kachel aus zwei
+  Regionen (#141); Erinnerung an die Sicherung unter Ich (14 Tage und Neues seit der letzten, „Später“ für 7 Tage) (#142).
+  Einheitstests 450, Klicktest 538. Zenithora-Anhänge gebaut, aber nicht hochgeladen (siehe Entscheidungen).
 - **02.12. (PRs #136 bis #138, nur Doku)** GlanceMap geprüft und als Uhr-Weg verworfen (Thomas will die eigene App);
   Plan für eine schlanke eigene Uhr-App unter Entscheidungen.
 - **01.12. (PR #134, Bau 339)** Übergabe mit Zenithora: `#reise-…` und `#ziele-…` nach Rückfrage in Reiseziele und Reisetagebuch,
