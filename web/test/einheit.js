@@ -748,6 +748,21 @@ pruef('Tourwetter: Stunde der Ankunft', twW && twW.temp === -1 && twW.code === 9
 pruef('Tourwetter: außerhalb der Vorhersage', R.wetterStunde(twOrt, 500 * 1000) === null && R.wetterStunde(twOrt, 20000 * 1000) === null);
 const twT = R.tourWetterText(twW);
 pruef('Tourwetter: Text und Warnungen', twT.text.includes('-1 °C') && twT.text.includes('Böen 65') && twT.warn.join() === 'Gewitter,Sturmböen,Frost', twT);
+pruef('Tourwetter: fragt Nullgrad-, Schneefallgrenze und UV mit', twUrl.includes('freezing_level_height') && twUrl.includes('snowfall_height') && twUrl.includes('uv_index'), twUrl);
+pruef('Tourwetter: ohne die neuen Werte wie bisher', twW.nullgrad === null && twW.uv === null && !twT.text.includes('Nullgrad') && !twT.text.includes('UV'), twT);
+const twOrt2 = { hourly: { time: [1000, 4600], temperature_2m: [4, 2], precipitation_probability: [70, 80], weather_code: [61, 1], wind_speed_10m: [5, 5], wind_gusts_10m: [10, 10],
+  freezing_level_height: [1730, 2410], snowfall_height: [1500, null], uv_index: [1.2, 7.4] } };
+const twS = R.wetterStunde(twOrt2, 1200 * 1000), twU = R.wetterStunde(twOrt2, 4700 * 1000);
+pruef('Tourwetter: Nullgrad und UV aus der Stunde', twS.nullgrad === 1730 && twS.schneefall === 1500 && twU.uv === 7.4 && twU.schneefall === null, [twS, twU]);
+const twS1 = R.tourWetterText(twS, false, 1800), twS2 = R.tourWetterText(twS, false, 900);
+pruef('Tourwetter: Regen über der Schneefallgrenze warnt vor Schneefall', twS1.warn.includes('Schneefall') && !twS2.warn.includes('Schneefall') && !R.tourWetterText(twS, false).warn.includes('Schneefall'), [twS1, twS2]);
+pruef('Tourwetter: Nullgrad auf 50 m gerundet, UV erst ab 3 im Text', twS1.text.includes('Nullgrad 1750 m') && !twS1.text.includes('UV') && R.tourWetterText(twU, false, 900).text.includes('UV 7 (hoch)'), twS1);
+pruef('Tourwetter: UV-Stufen nach WHO', R.uvStufe(2) === 'niedrig' && R.uvStufe(3) === 'mäßig' && R.uvStufe(6) === 'hoch' && R.uvStufe(8) === 'sehr hoch' && R.uvStufe(11) === 'extrem' && R.uvStufe(null) === '');
+const twR = R.tourWetterRat([twS, twU, null], [{ ele: 800 }, { ele: 2050 }, { ele: 900 }]);
+pruef('Tourwetter: Rat für UV ab hoch, keine Nullgrad-Warnung über der Tour', twR.length === 1 && twR[0].includes('UV bis 7 (hoch)'), twR);
+const twR2 = R.tourWetterRat([twS, twU], [{ ele: 1900 }, { ele: 2500 }]);
+pruef('Tourwetter: Nullgradgrenze unter einem Punkt der Tour', twR2.some(x => x.includes('Nullgradgrenze bei 1750 m, unter 1900 m')) || twR2.some(x => x.includes('Nullgradgrenze bei 2400 m, unter 2500 m')), twR2);
+pruef('Tourwetter: ohne Höhen der Punkte kein Nullgrad-Rat', R.tourWetterRat([twS], [{ ele: null }]).length === 0);
 
 // Quelle und Alter der Öffnungszeiten (Abgleich 03.11.)
 const qi = R.stoppInfo({ opening_hours: 'Mo 10:00-12:00', check_date: '2021-06-04', website: 'https://x.example', 'addr:street': 'Hauptstr.', 'addr:housenumber': '1', 'addr:postcode': '83671', 'addr:city': 'Benediktbeuern' });
@@ -1012,6 +1027,14 @@ pruef('Dienstfehler: Überlast kurz', R.dienstFehler(502, '# 502 Gateway Timeout
   pruef('Packliste: Rad mit Helm und Flickzeug, ohne Wanderschuhe', ids(rad).includes('helm') && ids(rad).includes('flick') && !ids(rad).includes('schuhe'));
   const w = R.packWetter([{ temp: 5, regen: 10, code: 1, wind: 20, boe: 45 }, null, { temp: 12, regen: 55, code: 95, wind: 10, boe: null }]);
   pruef('Packliste: Wetter der Tour zusammengefasst', w.min === 5 && w.max === 12 && w.regen === 55 && w.wind === 45 && w.gewitter && w.sonne && R.packWetter([null]) === null, w);
+  const wu = R.packWetter([{ temp: 3, code: 3, uv: 6.6, nullgrad: 1400 }, { temp: 6, code: 3, uv: 2, nullgrad: 1900 }]);
+  pruef('Packliste: höchster UV-Wert und tiefste Nullgradgrenze', wu.uv === 6.6 && wu.nullgrad === 1400 && w.uv === null && w.nullgrad === null, wu);
+  const pkU = R.packliste({ profil: 'wandern', stunden: 3, auf: 400, ab: 400, hoch: 1100, tage: 1, wetter: wu });
+  const pkAlle = pkU.gruppen.flatMap(gr => gr.dinge);
+  const creme = pkAlle.find(x => x.id === 'creme'), groedel = pkAlle.find(x => x.id === 'groedel');
+  pruef('Packliste: UV ab hoch bringt Sonnencreme, auch bei bedecktem Himmel', creme && creme.warum.includes('UV bis 7'), creme);
+  pruef('Packliste: Grödel, wenn die Nullgradgrenze unter dem höchsten Punkt liegt', !groedel && !!R.packliste({ profil: 'wandern', stunden: 3, auf: 600, ab: 600, hoch: 1600, tage: 1, wetter: wu }).gruppen.flatMap(gr => gr.dinge).find(x => x.id === 'groedel' && x.warum.includes('1400 m')));
+  pruef('Packliste: Nullgradgrenze ohne Höhen der Tour zählt nicht', !R.packliste({ profil: 'wandern', stunden: 3, auf: 0, ab: 0, hoch: null, tage: 1, wetter: { nullgrad: 500 } }).gruppen.flatMap(gr => gr.dinge).some(x => x.id === 'groedel' || x.id === 'muetze'));
 }
 
 // Mehrtagestour: Ausschnitt einer Etappe als eigene Route, Startzeit je Tag in der gespeicherten Tour

@@ -165,8 +165,8 @@ bekommt dann nur diese Etappe und meldet am Abend „Etappe geschafft“. Der Dr
 
 **Packliste:** „🎒 Packliste“ unter *Planen* und auf der Tourseite stellt zusammen, was mit muss: Grundausstattung je
 Wandern, Stadt, Laufen und Rad; Wasser nach Gehzeit (etwa ½ l je Stunde, mehr bei Hitze); Wechselshirt, Stöcke und
-Stirnlampe nach Aufstieg, Abstieg und Länge; Sonnenschutz in der Höhe; Kleidung nach dem geladenen Tourwetter (Kälte, Regen,
-Wind, Hinweis bei Gewitter); Hüttensachen bei Etappen; Zusätze beim Tempo „Mit Kind“. Abhaken merkt sich die App je Tour,
+Stirnlampe nach Aufstieg, Abstieg und Länge; Sonnenschutz in der Höhe und ab UV-Index 6; Kleidung nach dem geladenen Tourwetter
+(Kälte, Regen, Wind, Hinweis bei Gewitter); Grödel, wenn die Nullgradgrenze unter dem höchsten Punkt liegt; Hüttensachen bei Etappen; Zusätze beim Tempo „Mit Kind“. Abhaken merkt sich die App je Tour,
 eigene Dinge („Fernglas“) stehen bei allen Touren unter „Eigenes“.
 
 **Umkehrzeit, Ausstiege, Akku:** Am Berg nennt der Zeitplan unter *Planen* die Umkehrzeit: bis wann man am höchsten
@@ -188,7 +188,10 @@ Jahres auf die Karte (Farbe je Monat, Antippen öffnet die Tour), „✕“ oben
 
 **Wetter für die Tour:** In *Planen* „🌦 Wetter für die Tour“: Vorhersage für Start, höchsten Punkt und Ziel (bei Etappen je
 Tag), jeweils für die Stunde, in der man laut Zeitplan dort ist, umgerechnet auf die Höhe des Punkts. Warnt bei Gewitter,
-Sturmböen (ab 60 km/h) und Frost. Ohne Startzeit rechnet die App ab 9 Uhr; bis 16 Tage voraus.
+Sturmböen (ab 60 km/h), Frost und Schneefall (Regen angesagt, der Punkt liegt aber über der Schneefallgrenze). Je Punkt
+stehen Nullgradgrenze und UV-Index (ab 3, Stufen der WHO) dabei; darüber ein Rat, wenn der UV-Index „hoch“ erreicht (ab 6)
+oder die Nullgradgrenze unter einem Punkt der Tour liegt (Frost, Reif oder Eis auf dem Weg möglich). Ohne Startzeit rechnet
+die App ab 9 Uhr; bis 16 Tage voraus.
 
 **Reiseziele:** Menü ☰ › *Reiseziele*: Listen mit Zielen (Ort per Suche, Notiz, Link, Stichworte, Stand Idee/geplant/
 besucht), als ⭐ auf der Karte; Fenster mit Anreise, Wetter dort und „Als Stopp“. „📂 Datei laden“ liest Text (eine Zeile

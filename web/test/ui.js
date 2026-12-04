@@ -161,7 +161,8 @@ async function dienste(ctx) {
   await ctx.route(/api\.open-meteo\.com\/v1\/forecast.*hourly=temperature_2m/, r => {
     const url = new URL(r.request().url()), n = url.searchParams.get('latitude').split(',').length, ab = Math.floor(Date.now() / 3600e3) * 3600 - 86400;
     const ort = i => ({ elevation: 1000 + i, hourly: { time: Array.from({ length: 400 }, (_, k) => ab + k * 3600), temperature_2m: Array(400).fill(7 - i), precipitation_probability: Array(400).fill(20),
-      weather_code: Array(400).fill(2), wind_speed_10m: Array(400).fill(30), wind_gusts_10m: Array(400).fill(70) } });
+      weather_code: Array(400).fill(2), wind_speed_10m: Array(400).fill(30), wind_gusts_10m: Array(400).fill(70),
+      freezing_level_height: Array(400).fill(2410), snowfall_height: Array(400).fill(null), uv_index: Array(400).fill(6.5) } });
     r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(n === 1 ? ort(0) : Array.from({ length: n }, (_, i) => ort(i))) });
   });
   await ctx.route(/api\.open-meteo\.com\/v1\/elevation/, r => {
@@ -712,11 +713,14 @@ function pruef(name, bed, info) {
   const tw = await page.textContent('#tourWetter');
   pruef('Tourwetter: Start und Ziel mit Temperatur, Wind und Böen', tw.includes('Start') && tw.includes('Ziel') && tw.includes('7 °C') && tw.includes('Böen 70'), tw);
   pruef('Tourwetter: Warnung bei Sturmböen, ohne Startzeit ab 9 Uhr', tw.includes('Sturmböen auf der Tour') && tw.includes('ab der nächsten vollen Stunde gerechnet'), tw);
+  pruef('Tourwetter: Nullgradgrenze und UV je Punkt, Rat für UV, keine Frost-Warnung unter der Nullgradgrenze', tw.includes('Nullgrad 2400 m') && tw.includes('UV 7 (hoch)') &&
+    (await page.$$eval('#tourWetter .tw-rat', l => l.map(x => x.textContent))).join('|').includes('UV bis 7 (hoch)') && !tw.includes('Nullgradgrenze bei'), tw);
   // Packliste: aus Tourart und dem geladenen Wetter (Böen 70 km/h ⇒ Windjacke); Abhaken bleibt, eigenes Ding für alle Touren
   await planReiter(page, 'vorbereiten'); await page.click('#ergebnis [data-pack]');
   const packText = () => page.textContent('#ergebnis .pack');
   pruef('Packliste: Grundausstattung und Windjacke nach dem Wetter', (await packText()).includes('Regenjacke') && (await packText()).includes('Windjacke') &&
     (await packText()).includes('Böen bis 70') && !(await packText()).includes('Wetter für die Tour“ laden'), await packText());
+  pruef('Packliste: Sonnencreme mit UV aus dem Tourwetter', (await packText()).includes('Sonnencreme') && (await packText()).includes('UV bis 7 (hoch)'), await packText());
   await planReiter(page, 'vorbereiten'); await page.check('#ergebnis .pack input[data-id=regenjacke]');
   pruef('Packliste: Abhaken zählt', /^1 von \d+ eingepackt/.test(await page.textContent('#ergebnis .pack-stand')) && await page.isChecked('#ergebnis .pack input[data-id=regenjacke]'), await page.textContent('#ergebnis .pack-stand'));
   await page.fill('#ergebnis .pack-eigen input', 'Fernglas');
