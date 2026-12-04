@@ -1,8 +1,12 @@
 // Meine Touren: speichern, öffnen, GPX hinein und hinaus, Link teilen
 function tourenLesen() { return SPEICHER.lesen('touren', []); }
+// Dauerhafter Speicher (nur im Browser, siehe speicherSchuetzen): oben, weil tourenSchreiben sie liest
+let speicherGeschuetzt = null, speicherGefragt = false;
 function tourenSchreiben(liste) {
+  // gefragt wird nur, wenn eine Tour dazukommt (nicht beim Löschen, Umsortieren oder Umbenennen)
+  const dazu = !NATIV && !speicherGefragt && liste.length > tourenLesen().length;
   if (!SPEICHER.schreiben('touren', liste)) { melde('Speichern ging nicht: Der Browser-Speicher ist voll oder gesperrt.', 6); return false; }
-  speicherSchuetzen();
+  if (dazu) speicherSchuetzen();
   return true;
 }
 
@@ -662,12 +666,11 @@ function speicherZeichen() {
   return n;
 }
 // Im Browser: darf er Touren und Fotos löschen, wenn das Gerät knapp an Platz ist? (In der App liegen sie bei der App.)
-// persisted() fragt nie nach; persist() kann in Firefox eine Rückfrage zeigen, darum erst nach dem Speichern einer Tour.
-let speicherGeschuetzt = null, speicherGefragt = false;
+// persisted() fragt nie nach; persist() kann in Firefox eine Rückfrage zeigen, darum erst, wenn eine Tour dazukommt.
 if (!NATIV && navigator.storage && navigator.storage.persisted) navigator.storage.persisted().then(p => { speicherGeschuetzt = p; }).catch(() => {});
 function speicherSchuetzen() {
-  if (NATIV || speicherGefragt || speicherGeschuetzt !== false || !navigator.storage || !navigator.storage.persist) return;
-  speicherGefragt = true;   // einmal je Sitzung: Firefox fragt sonst nach jeder gespeicherten Tour
+  if (NATIV || speicherGefragt || speicherGeschuetzt === true || !navigator.storage || !navigator.storage.persist) return;
+  speicherGefragt = true;   // höchstens einmal je Seitenaufruf (ob Firefox eine Ablehnung behält, ist ungeprüft)
   navigator.storage.persist().then(p => { speicherGeschuetzt = p; }).catch(() => { speicherGeschuetzt = false; });
 }
 function speicherZeigen() {

@@ -1742,16 +1742,18 @@ var R = (function () {
   }
 
   // ---------- Füllstand des Browser-Speichers ----------
-  // Touren samt Spur liegen im localStorage; Browser erlauben je Seite etwa 5 Mio. Zeichen (Chrome zählt 10 MiB in
-  // UTF-16, Firefox und Safari 5 MB). Die Grenze gilt für die ganze Adresse (auf GitHub Pages: alle Seiten unter
-  // thomas-aurh.github.io), darum zählen alle Schlüssel. JSON ist fast nur ASCII: ein Zeichen ≈ ein Byte.
-  // → { anteil (0..1), prozent, text, warnen (ab 70 %), voll (ab 90 %) }
+  // Touren samt Spur liegen im localStorage. Angenommen sind 5 Mio. Zeichen je Adresse (Chrome: 10 MiB in UTF-16, also
+  // gut 5,2 Mio. Zeichen); die Grenzen von Firefox und Safari sind nicht gemessen, zählt ein Browser 5 MB in UTF-16,
+  // ist dort schon bei 2,5 Mio. Zeichen Schluss. Die Grenze gilt für die ganze Adresse (auf GitHub Pages: alle Seiten
+  // unter thomas-aurh.github.io), darum zählen alle Schlüssel. Angezeigt werden Zeichen als „MB“ (als Datei wäre das
+  // fast nur ASCII-JSON, ein Zeichen ein Byte).
+  // → { anteil (0..1), prozent, text, warnen (ab 70 %) }
   const SPEICHER_GRENZE = 5e6;
   function speicherStand(zeichen, grenze) {
     const g = grenze || SPEICHER_GRENZE, z = Math.max(0, +zeichen || 0);
     const anteil = Math.min(1, z / g), prozent = Math.round(anteil * 100);
     const mb = x => (x / 1e6).toFixed(1).replace('.', ',');
-    return { anteil, prozent, warnen: anteil >= 0.7, voll: anteil >= 0.9,
+    return { anteil, prozent, warnen: anteil >= 0.7,
       text: 'Speicher für Touren: ' + mb(z) + ' von etwa ' + mb(g) + ' MB belegt (' + prozent + ' %).' };
   }
 
