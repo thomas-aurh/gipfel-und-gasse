@@ -126,15 +126,18 @@ $('bTourWetter').onclick = async () => {
     if (!Array.isArray(j)) j = [j];   // ein Punkt: Open-Meteo antwortet ohne Liste
     const warn = new Set();
     TOURWETTER.fuer = tourWetterFuer;
-    TOURWETTER.wetter = R.packWetter(punkte.map((p, i) => R.wetterStunde(j[i], p.t)));
+    const stunden = punkte.map((p, i) => R.wetterStunde(j[i], p.t));
+    TOURWETTER.wetter = R.packWetter(stunden);
     packlisteNeu();
+    const rat = R.tourWetterRat(stunden, punkte);
     const zeilen = punkte.map((p, i) => {
-      const w = R.tourWetterText(R.wetterStunde(j[i], p.t), p.t < Date.now() - 3600e3);
+      const w = R.tourWetterText(stunden[i], p.t < Date.now() - 3600e3, p.ele);
       w.warn.forEach(x => warn.add(x));
       return '<div class="tw-zeile' + (w.warn.length ? ' warn' : '') + '"><b>' + R.esc(p.name) + '</b> · ' + R.esc(new Date(p.t).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })) +
         ' Uhr<br><span class="klein">' + R.esc(w.text) + (w.warn.length ? ' · ⚠️ ' + R.esc(w.warn.join(', ')) : '') + '</span></div>';
     });
-    box.innerHTML = (warn.size ? '<div class="warnung">⚠️ ' + R.esc([...warn].join(', ')) + ' auf der Tour: Zeiten prüfen, Grate und Gipfel dann meiden.</div>' : '') + zeilen.join('') +
+    box.innerHTML = (warn.size ? '<div class="warnung">⚠️ ' + R.esc([...warn].join(', ')) + ' auf der Tour: Zeiten prüfen, Grate und Gipfel dann meiden.</div>' : '') +
+      rat.map(x => '<p class="tw-rat">' + R.esc(x) + '</p>').join('') + zeilen.join('') +
       '<p class="klein">' + R.esc((ohneStart ? ($('startTag').value ? 'Ohne Startzeit ab 9 Uhr gerechnet. ' : 'Ohne Tag und Startzeit ab der nächsten vollen Stunde gerechnet. ') : '') + 'Open-Meteo, umgerechnet auf die Höhe der Punkte; Zeiten nach der Gehzeit ohne Puffer.') + '</p>';
   } catch (err) {
     if (nr === tourWetterNr) box.textContent = 'Wetter nicht erreichbar: ' + err.message;

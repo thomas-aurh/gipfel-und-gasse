@@ -1606,7 +1606,8 @@ var R = (function () {
   }
   // ---------- Packliste je Tourart, Länge, Höhe, Tage und Wetter ----------
   // o: { profil (wandern, stadt, laufen, rad, …), stunden (längster Tag, mit Pausen), auf, ab, hoch (m), tage, kind,
-  // dunkel (Ankunft knapp vor Sonnenuntergang), wetter: { min, max (°C), regen (% höchstens), wind, gewitter } oder null }
+  // dunkel (Ankunft knapp vor Sonnenuntergang), wetter: { min, max (°C), regen (% höchstens), wind, gewitter, uv (höchster),
+  // nullgrad (tiefste Nullgradgrenze, m) } oder null }
   // → { gruppen: [{ name, dinge: [{ id, was, warum }] }], hinweise: [Text] }. Die ids bleiben gleich (Abhaken merkt sich).
   function packliste(o) {
     const g = new Map(), hinweise = [];
@@ -1614,7 +1615,10 @@ var R = (function () {
     const h = Math.max(0, +o.stunden || 0), w = o.wetter || null, tage = Math.max(1, +o.tage || 1);
     const hoch = o.hoch == null ? 0 : +o.hoch, auf = +o.auf || 0, ab = +o.ab || 0;
     const art = o.profil === 'stadt' ? 'stadt' : o.profil === 'laufen' ? 'lauf' : o.profil === 'rad' ? 'rad' : 'berg';
-    const berg = art === 'berg', heiss = w && w.max != null && w.max >= 25, kalt = (w && w.min != null && w.min <= 5) || (berg && hoch >= 2000);
+    const berg = art === 'berg', heiss = w && w.max != null && w.max >= 25;
+    // Nullgradgrenze unter dem höchsten Punkt der Tour (nur, wenn die Tour Höhen hat)
+    const ueberNull = !!(berg && w && w.nullgrad != null && o.hoch != null && hoch > w.nullgrad);
+    const kalt = (w && w.min != null && w.min <= 5) || (berg && hoch >= 2000) || ueberNull;
     // Wasser: etwa ½ l je Stunde, bei Hitze mehr; gerundet auf ½ l
     const liter = Math.max(art === 'stadt' ? 0.5 : 1, Math.round(h * (heiss ? 0.75 : 0.5) * 2) / 2);
     const lit = String(liter).replace('.', ',') + ' l';
@@ -1631,6 +1635,7 @@ var R = (function () {
       if (auf >= 600 || h >= 5) dazu('Kleidung', 'shirt', 'Wechselshirt', 'Aufstieg ' + Math.round(auf) + ' m');
       if (ab >= 700) dazu('Grundausstattung', 'stoecke', 'Wanderstöcke', 'Abstieg ' + Math.round(ab) + ' m');
       if (hoch >= 1500 && w && w.min != null && w.min <= 0) dazu('Grundausstattung', 'groedel', 'Grödel', 'Frost, Schnee oder Eis möglich');
+      else if (ueberNull) dazu('Grundausstattung', 'groedel', 'Grödel', 'Nullgradgrenze ' + Math.round(w.nullgrad / 50) * 50 + ' m, unter dem höchsten Punkt');
     } else if (art === 'stadt') {
       dazu('Grundausstattung', 'schuhe', 'Bequeme Schuhe');
       dazu('Grundausstattung', 'wasser', 'Trinkflasche: ' + lit);
@@ -1656,9 +1661,10 @@ var R = (function () {
     if (h >= 4 && art !== 'lauf') dazu('Grundausstattung', 'powerbank', 'Powerbank und Kabel', 'lange Tour');
     if (o.dunkel || h >= 7) dazu('Grundausstattung', 'lampe', 'Stirnlampe', o.dunkel ? 'Ankunft knapp vor Sonnenuntergang' : 'langer Tag');
     // Sonne: angesagt (oder ohne Vorhersage in der Höhe), Hitze
-    const sonne = w ? (w.sonne || heiss) : (berg && hoch >= 1500);
+    const uvHoch = !!(w && w.uv != null && w.uv >= 6);
+    const sonne = w ? (w.sonne || heiss || uvHoch) : (berg && hoch >= 1500);
     if (sonne || hoch >= 1500) {
-      dazu('Sonne', 'creme', 'Sonnencreme', hoch >= 1500 ? 'in der Höhe stärker' : 'Sonne angesagt');
+      dazu('Sonne', 'creme', 'Sonnencreme', uvHoch ? 'UV bis ' + Math.round(w.uv) + ' (' + uvStufe(w.uv) + ')' : hoch >= 1500 ? 'in der Höhe stärker' : 'Sonne angesagt');
       dazu('Sonne', 'brille', 'Sonnenbrille');
       dazu('Sonne', 'kappe', 'Kappe oder Sonnenhut');
     }
@@ -1700,7 +1706,8 @@ var R = (function () {
     const zahlen = k => l.map(x => x[k]).filter(v => v != null && isFinite(v));
     const t = zahlen('temp'), r = zahlen('regen'), b = zahlen('boe').concat(zahlen('wind')), c = zahlen('code');
     return { min: t.length ? Math.min(...t) : null, max: t.length ? Math.max(...t) : null, regen: r.length ? Math.max(...r) : null,
-      wind: b.length ? Math.max(...b) : null, gewitter: c.some(x => x >= 95), sonne: c.some(x => x <= 2) };
+      wind: b.length ? Math.max(...b) : null, gewitter: c.some(x => x >= 95), sonne: c.some(x => x <= 2),
+      uv: zahlen('uv').length ? Math.max(...zahlen('uv')) : null, nullgrad: zahlen('nullgrad').length ? Math.min(...zahlen('nullgrad')) : null };
   }
 
   // ---------- ZIP (Sicherung mit Fotos als eigene Dateien) ----------
@@ -1958,7 +1965,8 @@ var R = (function () {
 
   // Wetter für die Tour: eine Anfrage für mehrere Punkte (Start, höchster Punkt, Ziel je Tag), mit ihrer Höhe: Open-Meteo
   // rechnet die Vorhersage auf diese Höhe um (sonst gälte die Geländehöhe des Rasters, am Gipfel oft Hunderte Meter tiefer)
-  const TOUR_WETTER = 'temperature_2m,precipitation_probability,weather_code,wind_speed_10m,wind_gusts_10m';
+  // Nullgrad- und Schneefallgrenze in m über dem Meer, UV-Index nach WHO; liefert ein Modell einen Wert nicht, kommt null
+  const TOUR_WETTER = 'temperature_2m,precipitation_probability,weather_code,wind_speed_10m,wind_gusts_10m,freezing_level_height,snowfall_height,uv_index';
   function tourWetterUrl(punkte) {
     const z = f => punkte.map(f).join(',');
     // ohne eigene Höhe „nan“: dann nimmt Open-Meteo für diesen Punkt die Geländehöhe, die anderen behalten ihre
@@ -1975,16 +1983,41 @@ var R = (function () {
     for (let k = 0; k < h.time.length; k++) if (h.time[k] <= s) i = k; else break;
     if (i < 0 || s - h.time[i] >= 3600) return null;
     const w = k => (Array.isArray(h[k]) && h[k][i] != null ? h[k][i] : null);
-    return { temp: w('temperature_2m'), regen: w('precipitation_probability'), code: w('weather_code'), wind: w('wind_speed_10m'), boe: w('wind_gusts_10m') };
+    return { temp: w('temperature_2m'), regen: w('precipitation_probability'), code: w('weather_code'), wind: w('wind_speed_10m'), boe: w('wind_gusts_10m'),
+      nullgrad: w('freezing_level_height'), schneefall: w('snowfall_height'), uv: w('uv_index') };
+  }
+  // UV-Index in Stufen der WHO: 3–5 mäßig, 6–7 hoch, 8–10 sehr hoch, ab 11 extrem
+  function uvStufe(uv) {
+    if (uv == null || !isFinite(uv)) return '';
+    return uv >= 11 ? 'extrem' : uv >= 8 ? 'sehr hoch' : uv >= 6 ? 'hoch' : uv >= 3 ? 'mäßig' : 'niedrig';
+  }
+  // Rat für die ganze Tour aus den Stunden je Punkt (punkte mit ele): UV ab „hoch“, Nullgradgrenze unter dem höchsten Punkt
+  function tourWetterRat(stunden, punkte) {
+    const rat = [];
+    const uv = stunden.map(w => w && w.uv).filter(v => v != null && isFinite(v));
+    const uvMax = uv.length ? Math.max(...uv) : null;
+    if (uvMax != null && uvMax >= 6) rat.push('☀️ UV bis ' + Math.round(uvMax) + ' (' + uvStufe(uvMax) + '): Sonnencreme, Sonnenbrille und Hut, mittags Schatten suchen.');
+    let tief = null;
+    stunden.forEach((w, i) => {
+      const ele = punkte[i] && punkte[i].ele;
+      if (w && w.nullgrad != null && isFinite(w.nullgrad) && ele != null && isFinite(ele) && w.nullgrad < ele && (!tief || w.nullgrad - ele < tief.ng - tief.ele)) tief = { ng: w.nullgrad, ele };
+    });
+    if (tief) rat.push('🧊 Nullgradgrenze bei ' + Math.round(tief.ng / 50) * 50 + ' m, unter ' + Math.round(tief.ele) + ' m auf der Tour: oben Frost, Reif oder Eis auf dem Weg möglich.');
+    return rat;
   }
   // „⛅ heiter, 8 °C · Regen 20 % · Wind 25 km/h, Böen 45“ und Warnungen (Gewitter, Sturmböen, Frost)
-  function tourWetterText(w, vorbei) {
+  function tourWetterText(w, vorbei, ele) {
     if (!w) return { text: vorbei ? 'liegt in der Vergangenheit' : 'außerhalb der Vorhersage (höchstens 16 Tage)', warn: [] };
     const [zeichen, art] = wetterText(w.code), teile = [zeichen + ' ' + art];
     if (w.temp != null) teile[0] += ', ' + Math.round(w.temp) + ' °C';
     if (w.regen != null) teile.push('Regen ' + Math.round(w.regen) + ' %');
     if (w.wind != null) teile.push('Wind ' + Math.round(w.wind) + ' km/h' + (w.boe != null ? ', Böen ' + Math.round(w.boe) : ''));
+    if (w.nullgrad != null && isFinite(w.nullgrad)) teile.push('Nullgrad ' + Math.round(w.nullgrad / 50) * 50 + ' m');
+    if (w.uv != null && isFinite(w.uv) && w.uv >= 3) teile.push('UV ' + Math.round(w.uv) + ' (' + uvStufe(w.uv) + ')');
     const warn = [];
+    // Regen oder Schauer angesagt, aber der Punkt liegt über der Schneefallgrenze: dort fällt Schnee
+    const c = +w.code, nass = (c >= 51 && c <= 67) || (c >= 80 && c <= 82);
+    if (nass && w.schneefall != null && isFinite(w.schneefall) && ele != null && isFinite(ele) && ele >= w.schneefall) warn.push('Schneefall');
     if (+w.code >= 95) warn.push('Gewitter');
     if (w.boe != null && w.boe >= 60) warn.push('Sturmböen');
     if (w.temp != null && w.temp <= 0) warn.push('Frost');
@@ -3097,7 +3130,7 @@ var R = (function () {
     hinweisText, routenKachel, richtung, abbiegeBefehl, linkSchreiben, linkLesen, ortLinkSchreiben, ortLinkLesen, b64urlKodieren, b64urlLesen, uebergabeLesen, uebergabeZiele, uebergabeTagebuch, einfallNutzlast, zenithoraAdressen, rueckblickNutzlast, ORTE, ortArt, overpassAbfrage, orteLesen, wetterText, esc,
     FAMILIE, familieHalbzeit, STADT, stadtAbfrage, stadtLesen, stadtArt, wikiLink, sonnenuntergang, uhr, zeitplan, gradMinSek, notfallText, abseitsText, gewitterTage, sicherungLesen, gewitterAb, statistik, sicherungTagebuch, tagIso, tagebuchTage, tourZeit, reiseTouren, fotoListe, reiseHeute, tagebuchPruefen, heftSkizze, spurTeile, ortElement, orteUmkreis, orteAusschnitt, abstandZurLinie, streckenRahmen, suchNorm, sucheOffline, rundgangOrdnen, rundgangLaenge, rundgangMinuten, parkplaetze, parkText, wegeAbfrage, wegeLesen, wegText, wegVerlauf, TRAIL_FARBE, TRAIL_TEXT, mtbSkala, trailsAbfrage, trailsAusOverpass, trailsEntpacken, trailsImAusschnitt, trailText, naechsterTrail, mercatorPixel, ordnerName, ordnerListe, STEIL_STUFEN, steigungen, steigungStuecke, alarmPunkte, ORDNER_FARBEN, ordnerFarbe, ordnerFarbeFrei, routenEntpacken, wegeAusPaket, dienstFehler, bbox3857, wegeAusWmt, crc32, zipTeile, zipLesen, bildArt, exifLesen, fotoOrt, packliste, packWetter, wegOrdnen, wegLaenge,
     terrarium, terrariumGitter, meterJePixel, randGitter, randKacheln, aufziehen, lesbarerWinkel, schummerung, warteschlange, hangneigung, hangFarbe, HANG_STUFEN, linienAbstand, hoehenlinien, kachelPixel,
-    wikiQuelle, wikiAusWikidata, wikiKurz, oeffnungLesen, oeffnungJetzt, oeffnungBesuch, zeitBis, zeitZwischen, infoPruefen, ohStand, ohDatum, googleOrtLink, tourWetterUrl, wetterStunde, tourWetterText, stoppInfo, fuehrungText, etappen, etappeAusschnitt, telAdresse, bescheidText, ankunftText, tourCheck, notsignalAn, tagesAufteilung, tageVorschlag, tageWahl, unterkunftAbfrage, unterkunftWahl, UNTERKUNFT, gipfelAbfrage, gipfelErreicht, gipfelbuchDazu, gipfelbuchPruefen, gipfelbuchListe, gipfelBesuchGleich, gipfelFotos, GIPFEL_RADIUS, regenTag, DRINNEN, regenAbfrage, regenLesen, anreiseLink,
+    wikiQuelle, wikiAusWikidata, wikiKurz, oeffnungLesen, oeffnungJetzt, oeffnungBesuch, zeitBis, zeitZwischen, infoPruefen, ohStand, ohDatum, googleOrtLink, tourWetterUrl, wetterStunde, tourWetterText, tourWetterRat, uvStufe, stoppInfo, fuehrungText, etappen, etappeAusschnitt, telAdresse, bescheidText, ankunftText, tourCheck, notsignalAn, tagesAufteilung, tageVorschlag, tageWahl, unterkunftAbfrage, unterkunftWahl, UNTERKUNFT, gipfelAbfrage, gipfelErreicht, gipfelbuchDazu, gipfelbuchPruefen, gipfelbuchListe, gipfelBesuchGleich, gipfelFotos, GIPFEL_RADIUS, regenTag, DRINNEN, regenAbfrage, regenLesen, anreiseLink,
     infoAbfrage, infoArt, infoLesen, infoRadius,
     ZIEL_STICHWORTE, ZIEL_STAND, zieleLesen, zielePruefen, zieleBesucht, zieleGpx, googleSuche,
     umkehrPunkt, umkehrZeit, dunkelLage, dunkelText, AUSSTIEG, ausstiege, naechsteAusstiege, ausstiegText, akkuSchaetzung, akkuWarnung, akkuText,
