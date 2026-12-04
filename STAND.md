@@ -5,6 +5,13 @@ Gepflegt beim Session-Abschluss (Skill `projekt-abschluss`).
 
 ## Offen
 
+- **Installierbare Web-App (04.12., PR #150):** Manifest und Service Worker auf GitHub Pages. Gemessen am 04.12. auf der
+  veröffentlichten Seite (Chromium über Playwright): Service Worker für `/gipfel-und-gasse/` aktiv, Seite lädt ohne Netz
+  neu, keine Fehler. Nicht geprüft: „Installieren“ bzw. „Zum Startbildschirm“ in Chrome auf dem Pixel und in Safari auf dem
+  iPhone, Symbol auf dem Startbildschirm, Start ohne Netz aus dem installierten Symbol.
+- **Füllstand des Speichers (04.12., PR #146):** Menü › Sicherung zeigt die Belegung gegen 5 Mio. Zeichen (in Chrome
+  gemessen, Firefox und Safari nicht), ab 70 % Mahnung unter Ich; im Browser höchstens einmal je Seitenaufruf
+  `navigator.storage.persist`. Nicht geprüft: ob Firefox nachfragt und Safari die Zusage gibt.
 - **Erinnerung an die Sicherung (04.12.):** Einheitstests und Klicktest, Hinweis am Telefon als Bild angesehen. Nicht
   geprüft am Pixel. Seit PR #149: in der App gemerkt erst, wenn im Teilen-Menü ein Ziel gewählt wurde (TeilenEmpfaenger,
   im Klicktest nachgebildet; ob Android das Ereignis auf dem Pixel schickt, auch wenn die App dabei in den Hintergrund geht,
@@ -451,11 +458,17 @@ Gepflegt beim Session-Abschluss (Skill `projekt-abschluss`).
   neu laden, die App verlangt dafür das Paket plus 200 MB frei.
 - **Web:** https://thomas-aurh.github.io/gipfel-und-gasse/ (GitHub Pages, Quelle „GitHub Actions“, am 03.11. auf
   Thomas' Wunsch eingerichtet). Ablauf `pages.yml`: nach jedem Merge auf `main`, der `web/` betrifft, bauen, prüfen
-  (`web/pruefen.sh`) und `web/dist/Gipfel-und-Gasse.html` als `index.html` veröffentlichen. Daten (Touren, Tagebuch)
+  (`web/pruefen.sh`) und `web/dist/Gipfel-und-Gasse.html` als `index.html` veröffentlichen, daneben `web/pwa/`
+  (Manifest, Service Worker, Symbole; seit 04.12. installierbar). Daten (Touren, Tagebuch)
   liegen je Browser; zwischen PC und Handy über „Sicherung speichern/laden“.
 
 ## Erledigt
 
+- **04.12. (PRs #145 bis #150, Bau 378)** GitHub Actions auf Node-24-Fassungen, Gradle mit `--warning-mode all` (#145);
+  Füllstand des Speichers mit Mahnung ab 70 % und `storage.persist` (#146); Klicktest läuft lokal ohne Python, Offline-Karten
+  dann übersprungen und gemeldet, in CI Pflicht (#147); Stopps ziehen scrollt am Rand mit (#148); Sicherung in der App erst
+  gemerkt, wenn im Teilen-Menü ein Ziel gewählt ist, geänderte Touren über Prüfzahl (#149); Web-App installierbar, startet
+  ohne Netz (#150). Einheitstests 460, Klicktest 551 (CI). Pages-Veröffentlichung mit den neuen Actions grün.
 - **04.12. (PRs #139 bis #142, Bau 355, Kartenpakete neu)** Tourwetter mit Nullgradgrenze, Schneefall statt Regen über der
   Schneefallgrenze und UV-Index samt Rat (Grödel, Sonnencreme in der Packliste) (#139); Prüfrunde am Pixel als
   [`docs/pruefrunde.md`](docs/pruefrunde.md) (#140); Routing-Probe der Kartenpakete übersteht dieselbe Kachel aus zwei
