@@ -5,6 +5,8 @@ Gepflegt beim Session-Abschluss (Skill `projekt-abschluss`).
 
 ## Offen
 
+- **Prüfrunde am Pixel (04.12.):** [`docs/pruefrunde.md`](docs/pruefrunde.md) fasst die Punkte unten, die sich mit einer
+  Runde von 3 bis 4 km klären lassen, zu 25 Fragen zusammen. Rückmeldung je Nummer, danach hier nachziehen.
 - **Übergabe mit Zenithora (01.12., PR #134):** Reise und Merkliste aus Zenithora herein, „✦ An Zenithora“ und „↩ An
   Zenithora melden“ (Rückblick nach der Reise) hinaus. Geprüft:
   Einheitstests (Lesen der Nutzlast, Abgleich ohne Doppeltes, Herkunft in Speicher und Sicherung, Einfall-Adressen,
