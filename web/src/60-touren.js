@@ -4,7 +4,7 @@ function tourenLesen() { return SPEICHER.lesen('touren', []); }
 let speicherGeschuetzt = null, speicherGefragt = false;
 function tourenSchreiben(liste) {
   // gefragt wird nur, wenn eine Tour dazukommt (nicht beim Löschen, Umsortieren oder Umbenennen)
-  const dazu = !NATIV && !speicherGefragt && liste.length > tourenLesen().length;
+  const dazu = !NATIV && !speicherGefragt && speicherGeschuetzt !== true && liste.length > tourenLesen().length;
   if (!SPEICHER.schreiben('touren', liste)) { melde('Speichern ging nicht: Der Browser-Speicher ist voll oder gesperrt.', 6); return false; }
   if (dazu) speicherSchuetzen();
   return true;

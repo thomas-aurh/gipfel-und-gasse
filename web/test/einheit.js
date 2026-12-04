@@ -758,10 +758,10 @@ pruef('Sicherung: heute und gestern', R.sicherungHinweis(sbB, sbAlt, new Date(20
 pruef('Sicherung: kaputter Zeitstempel wie nie gesichert', R.sicherungHinweis(sbB, { zeit: 'gestern' }).faellig && R.sicherungHinweis(sbB, { zeit: 'gestern' }).text.startsWith('Noch nie'));
 
 // Füllstand des Browser-Speichers
-const spLeer = R.speicherStand(0), sp1 = R.speicherStand(1234567), sp69 = R.speicherStand(3.49e6), sp70 = R.speicherStand(3.5e6);
+const spLeer = R.speicherStand(0), sp1 = R.speicherStand(1234567), sp69 = R.speicherStand(3.47e6), sp70 = R.speicherStand(3.5e6);
 pruef('Speicher: leer, keine Warnung', spLeer.prozent === 0 && !spLeer.warnen && spLeer.text === 'Speicher für Touren: 0,0 von etwa 5,0 MB belegt (0 %).', spLeer);
 pruef('Speicher: 1,2 MB sind 25 %, keine Warnung', sp1.prozent === 25 && !sp1.warnen && sp1.text.includes('1,2 von etwa 5,0 MB'), sp1);
-pruef('Speicher: ab genau 70 % warnen, knapp darunter nicht', sp70.warnen && sp70.prozent === 70 && !sp69.warnen && sp69.prozent === 70, [sp69, sp70]);
+pruef('Speicher: ab genau 70 % warnen, knapp darunter (69 %) nicht', sp70.warnen && sp70.prozent === 70 && !sp69.warnen && sp69.prozent === 69, [sp69, sp70]);
 pruef('Speicher: über der Grenze höchstens 100 %, Unsinn als 0', R.speicherStand(9e6).prozent === 100 && R.speicherStand(undefined).prozent === 0 && R.speicherStand(-5).prozent === 0 && R.speicherStand('x').prozent === 0);
 pruef('Speicher: eigene Grenze', R.speicherStand(5e6, 1e7).prozent === 50 && R.SPEICHER_GRENZE === 5e6);
 

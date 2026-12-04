@@ -1753,7 +1753,7 @@ var R = (function () {
     const g = grenze || SPEICHER_GRENZE, z = Math.max(0, +zeichen || 0);
     const anteil = Math.min(1, z / g), prozent = Math.round(anteil * 100);
     const mb = x => (x / 1e6).toFixed(1).replace('.', ',');
-    return { anteil, prozent, warnen: anteil >= 0.7,
+    return { anteil, prozent, warnen: prozent >= 70,
       text: 'Speicher für Touren: ' + mb(z) + ' von etwa ' + mb(g) + ' MB belegt (' + prozent + ' %).' };
   }
 
