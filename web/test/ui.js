@@ -2756,7 +2756,7 @@ function pruef(name, bed, info) {
     await pf.waitForFunction(v => JSON.parse(localStorage.getItem('gug.entwurf')).wps[1].lat !== v, tvorher[1], { timeout: 8000 }).catch(() => {});
     pruef('Stopps: Ziehen am Griff verschiebt den Stopp (mit Linie, wo er landet)', markiert.length === 1 && JSON.stringify(await treihe()) === JSON.stringify([tvorher[0], tvorher[2], tvorher[1], tvorher[3]]), await treihe());
   }
-  // Ziehen an den unteren Rand des Blatts: der Inhalt scrollt mit, die Zeile bleibt am Finger; zurück ohne Verschieben
+  // Ziehen an den unteren Rand des Blatts: der Inhalt scrollt mit, die Zeile bleibt am Finger; danach Rückgängig
   {
     const vp = pf.viewportSize();
     await pf.setViewportSize({ width: vp.width, height: 520 });
