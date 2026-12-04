@@ -1030,7 +1030,9 @@ function stoppZiehen(ev, i, letzter) {
   ev.preventDefault();
   const g = ev.currentTarget, zeile = g.closest('.stopp');
   const zeilen = [...document.querySelectorAll('#etappen .stopp[data-i], #stopps .stopp[data-i]')].filter(z => z.offsetParent && +z.dataset.i >= 1 && +z.dataset.i <= letzter);
-  const box = zeile.closest('.inhalt'), s0 = box ? box.scrollTop : 0;
+  // Grenze beim Start festhalten: die verschobene Zeile (position:relative) vergrößert sonst die Scrollhöhe selbst,
+  // und unten ginge es endlos ins Leere weiter
+  const box = zeile.closest('.inhalt'), s0 = box ? box.scrollTop : 0, sMax = box ? Math.max(0, box.scrollHeight - box.clientHeight) : 0;
   const y0 = ev.clientY;
   let ziel = i, y = y0, uhr = 0;
   try { g.setPointerCapture(ev.pointerId); } catch (e) { /* ältere Browser */ }
@@ -1057,7 +1059,9 @@ function stoppZiehen(ev, i, letzter) {
     const v = y < r.top + ZIEH_RAND ? -(r.top + ZIEH_RAND - y) : y > r.bottom - ZIEH_RAND ? y - (r.bottom - ZIEH_RAND) : 0;
     if (!v) return;
     const vor = box.scrollTop;
-    box.scrollTop += Math.max(-16, Math.min(16, Math.round(v / 3) || Math.sign(v)));
+    const neu = Math.max(0, Math.min(sMax, vor + Math.max(-16, Math.min(16, Math.round(v / 3) || Math.sign(v)))));
+    if (neu === vor) return;
+    box.scrollTop = neu;
     if (box.scrollTop === vor) return;
     folgen();
     uhr = requestAnimationFrame(rollen);

@@ -98,7 +98,7 @@ Gepflegt beim Session-Abschluss (Skill `projekt-abschluss`).
   Lawinengefahr bewusst nicht in der App (nur Link).
 
 - **Stopps ziehen:** Thomas am 05.11. auf dem Pixel (Bau 233): Ziehen geht, das Blatt scrollt dabei nicht mit. Offen:
-  ob lange Listen beim Ziehen mitlaufen müssten (bisher kein Auto-Scroll).
+  ob sich das Mitscrollen am Rand des Blatts (seit 04.12., PR #148, 48 px Rand) mit dem Finger richtig anfühlt.
 
 - **Bescheid geben und Notsignal:** Notsignal von Thomas am 05.11. auf dem Pixel geprüft (Bau 241, „hat funktioniert“).
   Offen: Teilen-Menü der App mit dem langen Text; die Erinnerung als Mitteilung von Android (AlarmManager, ohne
