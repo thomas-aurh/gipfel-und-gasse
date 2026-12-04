@@ -2756,6 +2756,39 @@ function pruef(name, bed, info) {
     await pf.waitForFunction(v => JSON.parse(localStorage.getItem('gug.entwurf')).wps[1].lat !== v, tvorher[1], { timeout: 8000 }).catch(() => {});
     pruef('Stopps: Ziehen am Griff verschiebt den Stopp (mit Linie, wo er landet)', markiert.length === 1 && JSON.stringify(await treihe()) === JSON.stringify([tvorher[0], tvorher[2], tvorher[1], tvorher[3]]), await treihe());
   }
+  // Ziehen an den unteren Rand des Blatts: der Inhalt scrollt mit, die Zeile bleibt am Finger; danach Rückgängig
+  {
+    const vp = pf.viewportSize();
+    await pf.setViewportSize({ width: vp.width, height: 520 });
+    await planReiter(pf, 'route');
+    const box = await pf.$('#panel .inhalt');
+    await pf.evaluate(() => { const b = document.querySelector('#panel .inhalt'); b.scrollTop = 0; document.querySelector('#stopps').scrollIntoView({ block: 'start' }); b.scrollTop -= 20; });
+    const reiheVor = JSON.stringify(await treihe());
+    const s0 = await box.evaluate(b => b.scrollTop), kann = await box.evaluate(b => b.scrollHeight - b.clientHeight - b.scrollTop);
+    const g = await pf.$('#stopps .stopp:nth-child(2) .griff'), gb = await g.boundingBox(), bb = await box.boundingBox();
+    await pf.mouse.move(gb.x + gb.width / 2, gb.y + gb.height / 2); await pf.mouse.down();
+    await pf.mouse.move(gb.x + gb.width / 2, bb.y + bb.height - 6, { steps: 8 });
+    await pf.waitForTimeout(400);
+    const s1 = await box.evaluate(b => b.scrollTop);
+    const amFinger = await pf.evaluate(y => { const z = document.querySelector('#stopps .stopp.zieht'); if (!z) return false; const r = z.getBoundingClientRect(); return Math.abs((r.top + r.bottom) / 2 - y) < 40; }, bb.y + bb.height - 6);
+    // lange am Rand halten: höchstens bis zum Ende des Inhalts, nicht ins Leere (die verschobene Zeile darf es nicht verlängern)
+    await pf.waitForTimeout(1500);
+    const s2 = await box.evaluate(b => b.scrollTop);
+    await pf.mouse.up();
+    const rv = JSON.parse(reiheVor);
+    await pf.waitForFunction(v => JSON.stringify(JSON.parse(localStorage.getItem('gug.entwurf')).wps.map(w => w.lat)) !== v, reiheVor, { timeout: 8000 }).catch(() => {});
+    pruef('Stopps: Ziehen am unteren Rand scrollt mit, Zeile bleibt am Finger', kann > 10 && s1 > s0 && amFinger, { kann, s0, s1, amFinger });
+    pruef('Stopps: am Rand gehalten scrollt es nur bis zum Ende', s2 <= s0 + kann + 2, { s0, kann, s2 });
+    const nachher = await treihe();
+    pruef('Stopps: nach dem Mitscrollen landet der Stopp am Ende', JSON.stringify(nachher) === JSON.stringify([rv[0], rv[2], rv[3], rv[1]]), nachher);
+    if (JSON.stringify(nachher) !== reiheVor) {   // nur zurücknehmen, was dieser Block verschoben hat
+      await pf.click('#bZurueck');
+      await pf.waitForFunction(v => JSON.stringify(JSON.parse(localStorage.getItem('gug.entwurf')).wps.map(w => w.lat)) === v, reiheVor, { timeout: 8000 }).catch(() => {});
+    }
+    pruef('Stopps: Rückgängig nach dem Ziehen', JSON.stringify(await treihe()) === reiheVor, await treihe());
+    await box.evaluate(b => { b.scrollTop = 0; });
+    await pf.setViewportSize(vp);
+  }
   // Punkt entfernen meldet sich mit „Rückgängig“ in der Meldung
   await planReiter(pf, 'route');
   await pf.evaluate(() => document.querySelectorAll('.wp')[1].click());

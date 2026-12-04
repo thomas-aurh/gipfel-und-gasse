@@ -1023,31 +1023,57 @@ function stoppsZeigen() {
   }
 }
 
-// Stopp an eine andere Stelle ziehen (Griff ≡): die Zeile folgt dem Finger, eine Linie zeigt, wo sie landet
+// Stopp an eine andere Stelle ziehen (Griff ≡): die Zeile folgt dem Finger, eine Linie zeigt, wo sie landet.
+// Am oberen oder unteren Rand des Blatts scrollt der Inhalt mit (je näher am Rand, desto schneller), lange Listen gehen so ganz.
+const ZIEH_RAND = 48;
 function stoppZiehen(ev, i, letzter) {
   ev.preventDefault();
   const g = ev.currentTarget, zeile = g.closest('.stopp');
   const zeilen = [...document.querySelectorAll('#etappen .stopp[data-i], #stopps .stopp[data-i]')].filter(z => z.offsetParent && +z.dataset.i >= 1 && +z.dataset.i <= letzter);
+  // Grenze beim Start festhalten: die verschobene Zeile (position:relative) vergrößert sonst die Scrollhöhe selbst,
+  // und unten ginge es endlos ins Leere weiter
+  const box = zeile.closest('.inhalt'), s0 = box ? box.scrollTop : 0, sMax = box ? Math.max(0, box.scrollHeight - box.clientHeight) : 0;
   const y0 = ev.clientY;
-  let ziel = i;
+  let ziel = i, y = y0, uhr = 0;
   try { g.setPointerCapture(ev.pointerId); } catch (e) { /* ältere Browser */ }
   zeile.classList.add('zieht');
   const weg = () => zeilen.forEach(z => z.classList.remove('ziel-ober', 'ziel-unter'));
-  g.onpointermove = e => {
-    zeile.style.transform = 'translateY(' + (e.clientY - y0) + 'px)';
+  const folgen = () => {
+    zeile.style.transform = 'translateY(' + (y - y0 + (box ? box.scrollTop - s0 : 0)) + 'px)';
     weg();
     ziel = i;
     for (const z of zeilen) {
       if (z === zeile) continue;
       const r = z.getBoundingClientRect(), j = +z.dataset.i;
-      if (j < i && e.clientY < r.top + r.height / 2) { ziel = Math.min(ziel, j); }
-      if (j > i && e.clientY > r.top + r.height / 2) { ziel = Math.max(ziel, j); }
+      if (j < i && y < r.top + r.height / 2) { ziel = Math.min(ziel, j); }
+      if (j > i && y > r.top + r.height / 2) { ziel = Math.max(ziel, j); }
     }
     const zz = zeilen.find(z => +z.dataset.i === ziel);
     if (zz && ziel !== i) zz.classList.add(ziel < i ? 'ziel-ober' : 'ziel-unter');
   };
+  // je Bild höchstens 16 px; hört auf, wenn der Finger den Rand verlässt oder der Inhalt am Ende ist
+  const rollen = () => {
+    uhr = 0;
+    if (!box) return;
+    const r = box.getBoundingClientRect();
+    const v = y < r.top + ZIEH_RAND ? -(r.top + ZIEH_RAND - y) : y > r.bottom - ZIEH_RAND ? y - (r.bottom - ZIEH_RAND) : 0;
+    if (!v) return;
+    const vor = box.scrollTop;
+    const neu = Math.max(0, Math.min(sMax, vor + Math.max(-16, Math.min(16, Math.round(v / 3) || Math.sign(v)))));
+    if (neu === vor) return;
+    box.scrollTop = neu;
+    if (box.scrollTop === vor) return;
+    folgen();
+    uhr = requestAnimationFrame(rollen);
+  };
+  g.onpointermove = e => {
+    y = e.clientY;
+    folgen();
+    if (!uhr) uhr = requestAnimationFrame(rollen);
+  };
   g.onpointerup = g.onpointercancel = () => {
     g.onpointermove = g.onpointerup = g.onpointercancel = null;
+    cancelAnimationFrame(uhr); uhr = 0;
     zeile.style.transform = ''; zeile.classList.remove('zieht'); weg();
     if (ziel !== i) stoppVerschiebenNach(i, ziel);
   };

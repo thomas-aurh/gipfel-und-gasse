@@ -65,7 +65,8 @@ gestrichelter Rahmen mit Namen, wie weit jedes installierte Paket reicht; außer
 Darunter „Anreise zum Start“ mit Bus und Bahn oder Auto (öffnet Google Maps).
 
 **Stopps und Tourliste:** Ab drei Punkten steht unter *Planen* die Liste der Punkte; am Griff ≡ zieht man einen Stopp
-oder das Ziel an eine andere Stelle (eine grüne Linie zeigt, wo er landet), mit der Maus gehen auch ▲ und ▼ (am Touchscreen
+oder das Ziel an eine andere Stelle (eine grüne Linie zeigt, wo er landet; am oberen oder unteren Rand des Blatts
+scrollt die Liste mit), mit der Maus gehen auch ▲ und ▼ (am Touchscreen
 nur der Griff). Der Start bleibt, „↶ Rückgängig“ holt die alte Reihenfolge. Punkt entfernen, Ordnen und Tage teilen melden
 sich unten mit „↶ Rückgängig“ in der Meldung (7 s). Am PC ist das Blatt 440 px breit. Ab drei Touren lassen sich die Listen unter
 *Touren* durchsuchen und sortieren (neueste, älteste, Name, Länge, Höhenmeter), geplante auch nach Art filtern (Wandern, Laufen,
