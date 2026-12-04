@@ -1710,6 +1710,37 @@ var R = (function () {
       uv: zahlen('uv').length ? Math.max(...zahlen('uv')) : null, nullgrad: zahlen('nullgrad').length ? Math.min(...zahlen('nullgrad')) : null };
   }
 
+  // ---------- Erinnerung an die Sicherung ----------
+  // Bestand zählen: d = { touren: [...], tagebuch: { reisen, eintraege }, ziele: { ziele }, gipfel: { … } }
+  function sicherungBestand(d) {
+    const e = (d && d.tagebuch && Array.isArray(d.tagebuch.eintraege)) ? d.tagebuch.eintraege : [];
+    return { touren: Array.isArray(d && d.touren) ? d.touren.length : 0, eintraege: e.length,
+      fotos: e.reduce((n, x) => n + (Array.isArray(x && x.fotos) ? x.fotos.length : 0), 0),
+      ziele: d && d.ziele && Array.isArray(d.ziele.ziele) ? d.ziele.ziele.length : 0,
+      gipfel: d && d.gipfel && typeof d.gipfel === 'object' ? Object.keys(d.gipfel).length : 0 };
+  }
+  const BESTAND_NAMEN = { touren: ['Tour', 'Touren'], eintraege: ['Tagebuch-Eintrag', 'Tagebuch-Einträge'], fotos: ['Foto', 'Fotos'], ziele: ['Reiseziel', 'Reiseziele'], gipfel: ['Gipfel', 'Gipfel'] };
+  const bestandText = b => Object.keys(BESTAND_NAMEN).filter(k => b[k] > 0).map(k => b[k] + ' ' + BESTAND_NAMEN[k][b[k] === 1 ? 0 : 1]).join(', ');
+  // Stand der letzten Sicherung (letzte = { zeit: ISO, bestand } oder null) gegen den jetzigen Bestand.
+  // → { text (immer, für die Seite „Sicherung“), faellig (Hinweis unter „Ich“), neu (Zahlen seit der letzten) }
+  // Fällig: noch nie gesichert und etwas da, oder Neues seit der letzten und die liegt mindestens 14 Tage zurück.
+  // Geänderte Touren oder Einträge zählen nicht (nur neue), gelöschte nicht gegen neue.
+  const SICHERUNG_TAGE = 14;
+  function sicherungHinweis(bestand, letzte, heute) {
+    const alle = Object.keys(BESTAND_NAMEN).reduce((n, k) => n + (bestand[k] || 0), 0);
+    if (!letzte || !letzte.zeit || isNaN(Date.parse(letzte.zeit))) {
+      if (!alle) return { text: 'Noch keine Sicherung.', faellig: false, neu: null };
+      return { text: 'Noch nie gesichert: ' + bestandText(bestand) + ' liegen nur auf diesem Gerät.', faellig: true, neu: bestand };
+    }
+    const alt = letzte.bestand || {}, neu = {};
+    for (const k of Object.keys(BESTAND_NAMEN)) neu[k] = Math.max(0, (bestand[k] || 0) - (alt[k] || 0));
+    const zahl = Object.keys(neu).reduce((n, k) => n + neu[k], 0);
+    const z = new Date(letzte.zeit), h = heute || new Date();
+    const tage = Math.max(0, Math.round((new Date(h.getFullYear(), h.getMonth(), h.getDate()) - new Date(z.getFullYear(), z.getMonth(), z.getDate())) / 864e5));
+    const wann = 'Letzte Sicherung am ' + z.getDate() + '.' + (z.getMonth() + 1) + '.' + z.getFullYear() + (tage === 0 ? ' (heute)' : tage === 1 ? ' (gestern)' : ' (vor ' + tage + ' Tagen)');
+    return { text: wann + (zahl ? '; seitdem neu: ' + bestandText(neu) + '.' : '; seitdem nichts Neues.'), faellig: zahl > 0 && tage >= SICHERUNG_TAGE, neu };
+  }
+
   // ---------- ZIP (Sicherung mit Fotos als eigene Dateien) ----------
   // Nur „gespeichert“ (Methode 0): JPEGs werden durch Packen nicht kleiner, und so braucht es keine Bibliothek.
   let CRC_TAB = null;
@@ -3128,7 +3159,7 @@ var R = (function () {
     laengeNorm, abstand, laengen, hoehenmeter, hoehenmeterSpur, gehzeit, eigenesTempo, bewegungStunden, planVergleich, planKandidaten, fahrzeit, laufzeit, zeitFuer, paceText, kmAnsage, gpsSprung, sprungFilter, zielAnsage, autoPause, rundkursPunkte, versatz, zeitText, kmText, tagsLesen, SAC, wegtyp, untergrund, anteile, maxSteigung,
     kinderwagen, schwierigkeit, brouterLesen, linie, auswerten, aufStrecke, rest, ausduennen, gpxSchreiben, gpxLesen, gpxQuelle, gpxProfil, gpxPunktArt, gpxDauer,
     hinweisText, routenKachel, richtung, abbiegeBefehl, linkSchreiben, linkLesen, ortLinkSchreiben, ortLinkLesen, b64urlKodieren, b64urlLesen, uebergabeLesen, uebergabeZiele, uebergabeTagebuch, einfallNutzlast, zenithoraAdressen, rueckblickNutzlast, ORTE, ortArt, overpassAbfrage, orteLesen, wetterText, esc,
-    FAMILIE, familieHalbzeit, STADT, stadtAbfrage, stadtLesen, stadtArt, wikiLink, sonnenuntergang, uhr, zeitplan, gradMinSek, notfallText, abseitsText, gewitterTage, sicherungLesen, gewitterAb, statistik, sicherungTagebuch, tagIso, tagebuchTage, tourZeit, reiseTouren, fotoListe, reiseHeute, tagebuchPruefen, heftSkizze, spurTeile, ortElement, orteUmkreis, orteAusschnitt, abstandZurLinie, streckenRahmen, suchNorm, sucheOffline, rundgangOrdnen, rundgangLaenge, rundgangMinuten, parkplaetze, parkText, wegeAbfrage, wegeLesen, wegText, wegVerlauf, TRAIL_FARBE, TRAIL_TEXT, mtbSkala, trailsAbfrage, trailsAusOverpass, trailsEntpacken, trailsImAusschnitt, trailText, naechsterTrail, mercatorPixel, ordnerName, ordnerListe, STEIL_STUFEN, steigungen, steigungStuecke, alarmPunkte, ORDNER_FARBEN, ordnerFarbe, ordnerFarbeFrei, routenEntpacken, wegeAusPaket, dienstFehler, bbox3857, wegeAusWmt, crc32, zipTeile, zipLesen, bildArt, exifLesen, fotoOrt, packliste, packWetter, wegOrdnen, wegLaenge,
+    FAMILIE, familieHalbzeit, STADT, stadtAbfrage, stadtLesen, stadtArt, wikiLink, sonnenuntergang, uhr, zeitplan, gradMinSek, notfallText, abseitsText, gewitterTage, sicherungLesen, gewitterAb, statistik, sicherungTagebuch, tagIso, tagebuchTage, tourZeit, reiseTouren, fotoListe, reiseHeute, tagebuchPruefen, heftSkizze, spurTeile, ortElement, orteUmkreis, orteAusschnitt, abstandZurLinie, streckenRahmen, suchNorm, sucheOffline, rundgangOrdnen, rundgangLaenge, rundgangMinuten, parkplaetze, parkText, wegeAbfrage, wegeLesen, wegText, wegVerlauf, TRAIL_FARBE, TRAIL_TEXT, mtbSkala, trailsAbfrage, trailsAusOverpass, trailsEntpacken, trailsImAusschnitt, trailText, naechsterTrail, mercatorPixel, ordnerName, ordnerListe, STEIL_STUFEN, steigungen, steigungStuecke, alarmPunkte, ORDNER_FARBEN, ordnerFarbe, ordnerFarbeFrei, routenEntpacken, wegeAusPaket, dienstFehler, bbox3857, wegeAusWmt, crc32, zipTeile, zipLesen, bildArt, exifLesen, fotoOrt, packliste, packWetter, sicherungBestand, sicherungHinweis, SICHERUNG_TAGE, wegOrdnen, wegLaenge,
     terrarium, terrariumGitter, meterJePixel, randGitter, randKacheln, aufziehen, lesbarerWinkel, schummerung, warteschlange, hangneigung, hangFarbe, HANG_STUFEN, linienAbstand, hoehenlinien, kachelPixel,
     wikiQuelle, wikiAusWikidata, wikiKurz, oeffnungLesen, oeffnungJetzt, oeffnungBesuch, zeitBis, zeitZwischen, infoPruefen, ohStand, ohDatum, googleOrtLink, tourWetterUrl, wetterStunde, tourWetterText, tourWetterRat, uvStufe, stoppInfo, fuehrungText, etappen, etappeAusschnitt, telAdresse, bescheidText, ankunftText, tourCheck, notsignalAn, tagesAufteilung, tageVorschlag, tageWahl, unterkunftAbfrage, unterkunftWahl, UNTERKUNFT, gipfelAbfrage, gipfelErreicht, gipfelbuchDazu, gipfelbuchPruefen, gipfelbuchListe, gipfelBesuchGleich, gipfelFotos, GIPFEL_RADIUS, regenTag, DRINNEN, regenAbfrage, regenLesen, anreiseLink,
     infoAbfrage, infoArt, infoLesen, infoRadius,

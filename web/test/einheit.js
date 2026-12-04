@@ -737,6 +737,26 @@ const etTour = R.sicherungLesen(JSON.stringify({ app: 'gipfel-und-gasse', versio
   wps: [[47, 11], [47.1, 11, 'Hütte', 0, 0, 1], [47.2, 11]], stuecke: [{ n: 2, q: 'linie', a: [] }, { n: 2, q: 'linie', a: [] }], kurz: { laenge: 1, auf: 0, ab: 0, zeit: 1 } }] }))[0];
 pruef('Etappen: Tour aus der Sicherung behält die Übernachtung', etTour && JSON.stringify(etTour.wps[1]) === JSON.stringify([47.1, 11, 'Hütte', 0, 0, 1]), etTour && etTour.wps);
 
+// Erinnerung an die Sicherung
+const sbB = R.sicherungBestand({ touren: [{}, {}, {}], tagebuch: { reisen: [{}], eintraege: [{ fotos: ['a', 'b'] }, { fotos: [] }, {}] }, ziele: { ziele: [{}] }, gipfel: { g1: {}, g2: {} } });
+pruef('Sicherung: Bestand gezählt', JSON.stringify(sbB) === '{"touren":3,"eintraege":3,"fotos":2,"ziele":1,"gipfel":2}', sbB);
+pruef('Sicherung: leerer Bestand ohne Fehler', JSON.stringify(R.sicherungBestand({})) === '{"touren":0,"eintraege":0,"fotos":0,"ziele":0,"gipfel":0}' && JSON.stringify(R.sicherungBestand(null)) === '{"touren":0,"eintraege":0,"fotos":0,"ziele":0,"gipfel":0}');
+const sbLeer = R.sicherungHinweis(R.sicherungBestand({}), null);
+pruef('Sicherung: nichts da, nichts fällig', !sbLeer.faellig && sbLeer.text === 'Noch keine Sicherung.', sbLeer);
+const sbNie = R.sicherungHinweis(sbB, null);
+pruef('Sicherung: noch nie gesichert ist fällig, mit Zahlen', sbNie.faellig && sbNie.text.includes('3 Touren') && sbNie.text.includes('2 Fotos') && sbNie.text.includes('1 Reiseziel') && sbNie.text.includes('2 Gipfel'), sbNie);
+const sbAlt = { zeit: new Date(2026, 10, 10, 18).toISOString(), bestand: { touren: 2, eintraege: 3, fotos: 1, ziele: 1, gipfel: 2 } };
+const sb20 = R.sicherungHinweis(sbB, sbAlt, new Date(2026, 10, 30, 9));
+pruef('Sicherung: Neues und 20 Tage alt ist fällig', sb20.faellig && sb20.text.startsWith('Letzte Sicherung am 10.11.2026 (vor 20 Tagen)') && sb20.text.includes('seitdem neu: 1 Tour, 1 Foto.') && sb20.neu.touren === 1, sb20);
+const sb5 = R.sicherungHinweis(sbB, sbAlt, new Date(2026, 10, 15, 9));
+pruef('Sicherung: Neues, aber erst 5 Tage alt, nicht fällig', !sb5.faellig && sb5.text.includes('vor 5 Tagen'), sb5);
+const sbGleich = R.sicherungHinweis(sbAlt.bestand, sbAlt, new Date(2027, 0, 30));
+pruef('Sicherung: nichts Neues, auch nach Monaten nicht fällig', !sbGleich.faellig && sbGleich.text.includes('seitdem nichts Neues'), sbGleich);
+const sbWeniger = R.sicherungHinweis({ touren: 1, eintraege: 0, fotos: 0, ziele: 0, gipfel: 0 }, sbAlt, new Date(2027, 0, 30));
+pruef('Sicherung: Gelöschtes zählt nicht als neu', !sbWeniger.faellig && sbWeniger.neu.touren === 0, sbWeniger);
+pruef('Sicherung: heute und gestern', R.sicherungHinweis(sbB, sbAlt, new Date(2026, 10, 10, 23)).text.includes('(heute)') && R.sicherungHinweis(sbB, sbAlt, new Date(2026, 10, 11, 1)).text.includes('(gestern)'));
+pruef('Sicherung: kaputter Zeitstempel wie nie gesichert', R.sicherungHinweis(sbB, { zeit: 'gestern' }).faellig && R.sicherungHinweis(sbB, { zeit: 'gestern' }).text.startsWith('Noch nie'));
+
 // Wetter für die Tour
 const twUrl = R.tourWetterUrl([{ lat: 47.6, lon: 11.3, ele: 800 }, { lat: 47.61, lon: 11.31, ele: 1700.4 }]);
 pruef('Tourwetter: eine Anfrage für alle Punkte, mit Höhe', twUrl.includes('latitude=47.6000,47.6100') && twUrl.includes('elevation=800,1700') && twUrl.includes('timeformat=unixtime'), twUrl);
