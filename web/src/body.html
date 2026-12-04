@@ -449,6 +449,8 @@
 
       <!-- Ich: eigene Sammlungen -->
       <section data-reiter="ich">
+        <div id="speicherMahnung" class="hinweis warnung" hidden><span></span>
+          <div class="zeile"><button class="knopf haupt" type="button" id="bSpeicherSichern">💾 Jetzt sichern</button></div></div>
         <div id="sicherungMahnung" class="hinweis warnung" hidden><span></span>
           <div class="zeile"><button class="knopf haupt" type="button" id="bMahnungSichern">💾 Jetzt sichern</button><button class="knopf" type="button" id="bMahnungSpaeter">Später</button></div></div>
         <div class="einstieg-liste ich-liste">
@@ -621,6 +623,7 @@
           <input type="file" id="sicherungDatei" accept=".zip,.json,application/zip,application/json" hidden>
         </div>
         <p class="klein" id="sicherungStand"></p>
+        <p class="klein" id="speicherStand"></p>
         <p class="klein" id="tourenHinweis">Touren liegen nur in diesem Browser. Wer den Browserverlauf samt Website-Daten löscht, löscht sie mit.
           „Sicherung speichern“ schreibt alle Touren samt Planung, das Reisetagebuch mit Fotos, die Reiseziele und das Gipfelbuch in eine ZIP-Datei (Fotos darin als eigene Bilder); „Sicherung laden“ holt sie zurück.</p>
       </section>

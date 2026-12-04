@@ -1741,6 +1741,20 @@ var R = (function () {
     return { text: wann + (zahl ? '; seitdem neu: ' + bestandText(neu) + '.' : '; seitdem nichts Neues.'), faellig: zahl > 0 && tage >= SICHERUNG_TAGE, neu };
   }
 
+  // ---------- Füllstand des Browser-Speichers ----------
+  // Touren samt Spur liegen im localStorage; Browser erlauben je Seite etwa 5 Mio. Zeichen (Chrome zählt 10 MiB in
+  // UTF-16, Firefox und Safari 5 MB). Die Grenze gilt für die ganze Adresse (auf GitHub Pages: alle Seiten unter
+  // thomas-aurh.github.io), darum zählen alle Schlüssel. JSON ist fast nur ASCII: ein Zeichen ≈ ein Byte.
+  // → { anteil (0..1), prozent, text, warnen (ab 70 %), voll (ab 90 %) }
+  const SPEICHER_GRENZE = 5e6;
+  function speicherStand(zeichen, grenze) {
+    const g = grenze || SPEICHER_GRENZE, z = Math.max(0, +zeichen || 0);
+    const anteil = Math.min(1, z / g), prozent = Math.round(anteil * 100);
+    const mb = x => (x / 1e6).toFixed(1).replace('.', ',');
+    return { anteil, prozent, warnen: anteil >= 0.7, voll: anteil >= 0.9,
+      text: 'Speicher für Touren: ' + mb(z) + ' von etwa ' + mb(g) + ' MB belegt (' + prozent + ' %).' };
+  }
+
   // ---------- ZIP (Sicherung mit Fotos als eigene Dateien) ----------
   // Nur „gespeichert“ (Methode 0): JPEGs werden durch Packen nicht kleiner, und so braucht es keine Bibliothek.
   let CRC_TAB = null;
@@ -3159,7 +3173,7 @@ var R = (function () {
     laengeNorm, abstand, laengen, hoehenmeter, hoehenmeterSpur, gehzeit, eigenesTempo, bewegungStunden, planVergleich, planKandidaten, fahrzeit, laufzeit, zeitFuer, paceText, kmAnsage, gpsSprung, sprungFilter, zielAnsage, autoPause, rundkursPunkte, versatz, zeitText, kmText, tagsLesen, SAC, wegtyp, untergrund, anteile, maxSteigung,
     kinderwagen, schwierigkeit, brouterLesen, linie, auswerten, aufStrecke, rest, ausduennen, gpxSchreiben, gpxLesen, gpxQuelle, gpxProfil, gpxPunktArt, gpxDauer,
     hinweisText, routenKachel, richtung, abbiegeBefehl, linkSchreiben, linkLesen, ortLinkSchreiben, ortLinkLesen, b64urlKodieren, b64urlLesen, uebergabeLesen, uebergabeZiele, uebergabeTagebuch, einfallNutzlast, zenithoraAdressen, rueckblickNutzlast, ORTE, ortArt, overpassAbfrage, orteLesen, wetterText, esc,
-    FAMILIE, familieHalbzeit, STADT, stadtAbfrage, stadtLesen, stadtArt, wikiLink, sonnenuntergang, uhr, zeitplan, gradMinSek, notfallText, abseitsText, gewitterTage, sicherungLesen, gewitterAb, statistik, sicherungTagebuch, tagIso, tagebuchTage, tourZeit, reiseTouren, fotoListe, reiseHeute, tagebuchPruefen, heftSkizze, spurTeile, ortElement, orteUmkreis, orteAusschnitt, abstandZurLinie, streckenRahmen, suchNorm, sucheOffline, rundgangOrdnen, rundgangLaenge, rundgangMinuten, parkplaetze, parkText, wegeAbfrage, wegeLesen, wegText, wegVerlauf, TRAIL_FARBE, TRAIL_TEXT, mtbSkala, trailsAbfrage, trailsAusOverpass, trailsEntpacken, trailsImAusschnitt, trailText, naechsterTrail, mercatorPixel, ordnerName, ordnerListe, STEIL_STUFEN, steigungen, steigungStuecke, alarmPunkte, ORDNER_FARBEN, ordnerFarbe, ordnerFarbeFrei, routenEntpacken, wegeAusPaket, dienstFehler, bbox3857, wegeAusWmt, crc32, zipTeile, zipLesen, bildArt, exifLesen, fotoOrt, packliste, packWetter, sicherungBestand, sicherungHinweis, SICHERUNG_TAGE, wegOrdnen, wegLaenge,
+    FAMILIE, familieHalbzeit, STADT, stadtAbfrage, stadtLesen, stadtArt, wikiLink, sonnenuntergang, uhr, zeitplan, gradMinSek, notfallText, abseitsText, gewitterTage, sicherungLesen, gewitterAb, statistik, sicherungTagebuch, tagIso, tagebuchTage, tourZeit, reiseTouren, fotoListe, reiseHeute, tagebuchPruefen, heftSkizze, spurTeile, ortElement, orteUmkreis, orteAusschnitt, abstandZurLinie, streckenRahmen, suchNorm, sucheOffline, rundgangOrdnen, rundgangLaenge, rundgangMinuten, parkplaetze, parkText, wegeAbfrage, wegeLesen, wegText, wegVerlauf, TRAIL_FARBE, TRAIL_TEXT, mtbSkala, trailsAbfrage, trailsAusOverpass, trailsEntpacken, trailsImAusschnitt, trailText, naechsterTrail, mercatorPixel, ordnerName, ordnerListe, STEIL_STUFEN, steigungen, steigungStuecke, alarmPunkte, ORDNER_FARBEN, ordnerFarbe, ordnerFarbeFrei, routenEntpacken, wegeAusPaket, dienstFehler, bbox3857, wegeAusWmt, crc32, zipTeile, zipLesen, bildArt, exifLesen, fotoOrt, packliste, packWetter, sicherungBestand, sicherungHinweis, SICHERUNG_TAGE, speicherStand, SPEICHER_GRENZE, wegOrdnen, wegLaenge,
     terrarium, terrariumGitter, meterJePixel, randGitter, randKacheln, aufziehen, lesbarerWinkel, schummerung, warteschlange, hangneigung, hangFarbe, HANG_STUFEN, linienAbstand, hoehenlinien, kachelPixel,
     wikiQuelle, wikiAusWikidata, wikiKurz, oeffnungLesen, oeffnungJetzt, oeffnungBesuch, zeitBis, zeitZwischen, infoPruefen, ohStand, ohDatum, googleOrtLink, tourWetterUrl, wetterStunde, tourWetterText, tourWetterRat, uvStufe, stoppInfo, fuehrungText, etappen, etappeAusschnitt, telAdresse, bescheidText, ankunftText, tourCheck, notsignalAn, tagesAufteilung, tageVorschlag, tageWahl, unterkunftAbfrage, unterkunftWahl, UNTERKUNFT, gipfelAbfrage, gipfelErreicht, gipfelbuchDazu, gipfelbuchPruefen, gipfelbuchListe, gipfelBesuchGleich, gipfelFotos, GIPFEL_RADIUS, regenTag, DRINNEN, regenAbfrage, regenLesen, anreiseLink,
     infoAbfrage, infoArt, infoLesen, infoRadius,

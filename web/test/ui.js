@@ -1375,6 +1375,17 @@ function pruef(name, bed, info) {
   await page.click('#bMahnungSpaeter');
   await zuSeite(page, 'karte'); await zuSeite(page, 'ich');
   pruef('Sicherung: „Später“ blendet den Hinweis aus', await page.isHidden('#sicherungMahnung'));
+  // Füllstand: unter „Sicherung“ steht er, ab 70 % ein Hinweis unter „Ich“ (Füllstoff in einem fremden Schlüssel zählt mit)
+  await zuSeite(page, 'daten');
+  pruef('Speicher: Füllstand unter „Sicherung“', /Speicher für Touren: \d+,\d von etwa 5,0 MB belegt \(\d+ %\)/.test(await page.textContent('#speicherStand')), await page.textContent('#speicherStand'));
+  await zuSeite(page, 'ich');
+  pruef('Speicher: wenig belegt, kein Hinweis', await page.isHidden('#speicherMahnung'));
+  await page.evaluate(() => localStorage.setItem('fuellstoff', 'x'.repeat(3.8e6)));
+  await zuSeite(page, 'karte'); await zuSeite(page, 'ich');
+  pruef('Speicher: ab 70 % Hinweis unter „Ich“', await page.isVisible('#speicherMahnung') && /zu [78]\d % voll/.test(await page.textContent('#speicherMahnung')), await page.textContent('#speicherMahnung'));
+  await page.evaluate(() => localStorage.removeItem('fuellstoff'));
+  await zuSeite(page, 'karte'); await zuSeite(page, 'ich');
+  pruef('Speicher: Hinweis weg, wenn wieder Platz ist', await page.isHidden('#speicherMahnung'));
   await page.evaluate((m) => { localStorage.setItem('gug.sicherungZuletzt', m); localStorage.removeItem('gug.sicherungSpaeter'); }, sichMerk);
   await zuSeite(page, 'daten');
   await sich.saveAs(sichPfad);

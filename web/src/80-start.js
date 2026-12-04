@@ -34,7 +34,7 @@ function reiter(name) {
   if (name === 'ziele') zieleZeigen();
   if (name === 'gipfelbuch') gipfelbuchZeigen();
   if (name === 'fotos') fotosZeigen();
-  if (name === 'ich' || name === 'daten') sicherungHinweisZeigen();
+  if (name === 'ich' || name === 'daten') { sicherungHinweisZeigen(); speicherZeigen(); }
   if (name === 'planen') requestAnimationFrame(() => profilZeichnen());
   if ($('panel').classList.contains('klein')) blatt('mittel');
 }

@@ -757,6 +757,14 @@ pruef('Sicherung: Gelöschtes zählt nicht als neu', !sbWeniger.faellig && sbWen
 pruef('Sicherung: heute und gestern', R.sicherungHinweis(sbB, sbAlt, new Date(2026, 10, 10, 23)).text.includes('(heute)') && R.sicherungHinweis(sbB, sbAlt, new Date(2026, 10, 11, 1)).text.includes('(gestern)'));
 pruef('Sicherung: kaputter Zeitstempel wie nie gesichert', R.sicherungHinweis(sbB, { zeit: 'gestern' }).faellig && R.sicherungHinweis(sbB, { zeit: 'gestern' }).text.startsWith('Noch nie'));
 
+// Füllstand des Browser-Speichers
+const spLeer = R.speicherStand(0), sp1 = R.speicherStand(1234567), sp70 = R.speicherStand(3.5e6), sp90 = R.speicherStand(4.6e6);
+pruef('Speicher: leer, keine Warnung', spLeer.prozent === 0 && !spLeer.warnen && !spLeer.voll && spLeer.text === 'Speicher für Touren: 0,0 von etwa 5,0 MB belegt (0 %).', spLeer);
+pruef('Speicher: 1,2 MB sind 25 %, keine Warnung', sp1.prozent === 25 && !sp1.warnen && sp1.text.includes('1,2 von etwa 5,0 MB'), sp1);
+pruef('Speicher: ab 70 % warnen, ab 90 % voll', sp70.warnen && !sp70.voll && sp70.prozent === 70 && sp90.warnen && sp90.voll, [sp70, sp90]);
+pruef('Speicher: über der Grenze höchstens 100 %, Unsinn als 0', R.speicherStand(9e6).prozent === 100 && R.speicherStand(undefined).prozent === 0 && R.speicherStand(-5).prozent === 0 && R.speicherStand('x').prozent === 0);
+pruef('Speicher: eigene Grenze', R.speicherStand(5e6, 1e7).prozent === 50 && R.SPEICHER_GRENZE === 5e6);
+
 // Wetter für die Tour
 const twUrl = R.tourWetterUrl([{ lat: 47.6, lon: 11.3, ele: 800 }, { lat: 47.61, lon: 11.31, ele: 1700.4 }]);
 pruef('Tourwetter: eine Anfrage für alle Punkte, mit Höhe', twUrl.includes('latitude=47.6000,47.6100') && twUrl.includes('elevation=800,1700') && twUrl.includes('timeformat=unixtime'), twUrl);
