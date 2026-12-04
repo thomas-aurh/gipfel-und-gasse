@@ -173,6 +173,23 @@ async function dienste(ctx) {
 }
 
 let ok = 0, fehler = 0;
+// Testkarten aus test/testkarten.py (Python mit pmtiles, mapbox-vector-tile, pillow; in GitHub Actions installiert).
+// Lokal ohne Python (Windows hat oft nur den Platzhalter aus dem Store) läuft der Rest des Klicktests trotzdem: der Teil
+// „Offline-Karten in der App“ wird übersprungen und am Ende gemeldet. In GitHub Actions (CI) bleibt er Pflicht.
+const uebersprungen = [];
+function testkartenBauen(ordner) {
+  if (fs.existsSync(path.join(ordner, 'probe', 'orte.json.gz'))) return true;
+  const skript = path.join(__dirname, 'testkarten.py'), gruende = [];
+  for (const [prog, ...vorne] of [['python3'], ['python'], ['py', '-3']]) {
+    try { require('child_process').execFileSync(prog, [...vorne, skript], { stdio: 'pipe' }); return true; } catch (e) {
+      gruende.push(prog + ': ' + String((e.stderr && e.stderr.length ? e.stderr : e.message) || '').trim().split(/\r?\n/).pop().slice(0, 60));
+    }
+  }
+  if (process.env.CI) throw new Error('Testkarten nicht gebaut: ' + gruende.join(' | '));
+  uebersprungen.push('Offline-Karten in der App (Testkarten nicht gebaut: ' + gruende.join(' | ') + ')');
+  console.log('⚠ übersprungen: ' + uebersprungen[uebersprungen.length - 1]);
+  return false;
+}
 // Seite über das Menü links oben öffnen (wie ein Nutzer: ☰ antippen, Eintrag wählen)
 // Karte, Planen, Unterwegs und Touren stehen in der Leiste (Gegangen über den Umschalter unter Touren), der Rest im Menü
 async function zuSeite(seite, ziel) {
@@ -2259,223 +2276,225 @@ function pruef(name, bed, info) {
 
   // ---------- Offline-Karten in der App: Pakete aus test/testkarten.py, Dateien mit echten Byte-Bereichen ----------
   const kartenOrdner = path.join(__dirname, 'out', 'karten');
-  if (!fs.existsSync(path.join(kartenOrdner, 'probe', 'orte.json.gz'))) require('child_process').execFileSync('python3', [path.join(__dirname, 'testkarten.py')]);
-  const offCtx = await browser.newContext({ viewport: { width: 1100, height: 800 } });
-  await dienste(offCtx);
-  const bereiche = [];
-  await offCtx.route(/\/_karten_\//, r => {
-    const m = /\/_karten_\/([a-z0-9-]+)\/([a-z0-9.-]+)$/.exec(new URL(r.request().url()).pathname);
-    const f = m && path.join(kartenOrdner, m[1], m[2]);
-    if (!f || !fs.existsSync(f)) return r.fulfill({ status: 404, body: '' });
-    // wie der Kartenserver der App im WebView des Pixel (gemessen 02.11.): mit Range-Kopfzeile springt das WebView in der
-    // Antwort selbst noch einmal an den Anfang des Bereichs, ab Byte 0 fällt das nicht auf, weiter hinten kommen falsche
-    // Bytes; ?von=&bis= in der Adresse liest richtig
-    const u = new URL(r.request().url()), kopf = r.request().headers()['range'];
-    const ausAdresse = u.searchParams.has('von') ? 'bytes=' + u.searchParams.get('von') + '-' + (u.searchParams.get('bis') || '') : null;
-    const range = kopf || ausAdresse, doppelt = !!kopf;
-    const daten = fs.readFileSync(f);
-    const t = range && /bytes=(\d+)-(\d*)/.exec(range);
-    if (!t) return r.fulfill({ status: 200, body: daten, headers: { 'Accept-Ranges': 'bytes' } });
-    const von = +t[1], bis = Math.min(daten.length - 1, t[2] ? +t[2] : daten.length - 1);
-    bereiche.push(m[2] + ':' + von + '-' + bis);
-    // seit 03.11. auf dem Pixel gemessen: auch über die Adresse kommt ab der Dateimitte nichts an („Failed to fetch“).
-    // Nachgebildet für die Kartendateien ab Byte 1: die Karte darf nur über die App-Brücke (Karten.lesen) zeichnen.
-    if (von > 0 && /\.pmtiles$/.test(m[2])) return r.abort('failed');
-    const ab = doppelt ? Math.min(daten.length, 2 * von) : von;
-    r.fulfill({ status: 206, body: daten.subarray(ab, ab + bis - von + 1), headers: { 'Content-Range': 'bytes ' + von + '-' + bis + '/' + daten.length, 'Accept-Ranges': 'bytes' } });
-  });
-  // kein Netz für Höhen: die gerade Linie muss ihre Höhen aus dem Paket holen
-  await offCtx.route(/api\.open-meteo\.com\/v1\/elevation/, r => r.fulfill({ status: 503, body: 'kein Netz' }));
-  await offCtx.addInitScript(bruecke.mit(() => {
-    const paket = { id: 'probe', name: 'Probegebiet', bbox: [11.30, 47.55, 11.40, 47.62], maxzoom: 14, hoehe_maxzoom: 12, stand: '2026-10-31',
-      dateien: [{ name: 'karte.pmtiles', groesse: 538 }, { name: 'hoehe.pmtiles', groesse: 281086 }, { name: 'routing-e10-n45.rd5', kachel: 'E10_N45', groesse: 1000, sha256: 'ab12' }, { name: 'orte.json.gz', groesse: 400 }] };
-    // Nachbarpaket mit derselben Routendaten-Kachel (Name und Prüfsumme gleich): die App übernimmt sie aus „probe“
-    const nachbar = { id: 'nachbar', name: 'Nachbargebiet', bbox: [11.40, 47.55, 11.50, 47.62], maxzoom: 14, stand: '2026-11-30',
-      dateien: [{ name: 'karte.pmtiles', groesse: 2 * 1048576, sha256: 'cd34' }, { name: 'routing-e10-n45.rd5', kachel: 'E10_N45', groesse: 1000, sha256: 'ab12' }] };
-    window.__routing = []; window.__naviStart = [];
-    window.__bruecke({
-      Karten: {
-        liste: async () => ({ installiert: [paket], verfuegbar: { pakete: [Object.assign({}, paket, { stand: '2026-11-30', name: 'Probegebiet mit Gipfel' }), nachbar] }, frei: 5e9 }),
-        status: async () => ({ laufend: [] }), laden: async () => {}, loeschen: async () => {}, addListener: () => {},
-        // wie KartenPlugin.lesen: Stück der Datei als Base64
-        lesen: async o => window.paketStueck(o.id, o.datei, o.von, o.laenge)
-      },
-      Routing: {
-        // Offline-Engine: antwortet wie BRouter (Nachbildung aus dem Test), ohne Netz
-        route: async o => { window.__routing.push(o); return { geojson: await window.brouterNach(o.punkte.map(p => p.join(',')).join('|')) }; }
-      },
-      Navi: {
-        starten: async o => { window.__naviStart.push(o); return { laeuft: true, folgen: !!o.folgen }; }, status: async () => ({ laeuft: false }), aufzeichnungHolen: async () => ({ spur: [] }),
-        teilen: async () => {}, drucken: async () => {}, addListener: () => {}
-      }
+  // ohne Python (lokal) übersprungen und am Ende gemeldet, in GitHub Actions Pflicht
+  if (testkartenBauen(kartenOrdner)) {
+    const offCtx = await browser.newContext({ viewport: { width: 1100, height: 800 } });
+    await dienste(offCtx);
+    const bereiche = [];
+    await offCtx.route(/\/_karten_\//, r => {
+      const m = /\/_karten_\/([a-z0-9-]+)\/([a-z0-9.-]+)$/.exec(new URL(r.request().url()).pathname);
+      const f = m && path.join(kartenOrdner, m[1], m[2]);
+      if (!f || !fs.existsSync(f)) return r.fulfill({ status: 404, body: '' });
+      // wie der Kartenserver der App im WebView des Pixel (gemessen 02.11.): mit Range-Kopfzeile springt das WebView in der
+      // Antwort selbst noch einmal an den Anfang des Bereichs, ab Byte 0 fällt das nicht auf, weiter hinten kommen falsche
+      // Bytes; ?von=&bis= in der Adresse liest richtig
+      const u = new URL(r.request().url()), kopf = r.request().headers()['range'];
+      const ausAdresse = u.searchParams.has('von') ? 'bytes=' + u.searchParams.get('von') + '-' + (u.searchParams.get('bis') || '') : null;
+      const range = kopf || ausAdresse, doppelt = !!kopf;
+      const daten = fs.readFileSync(f);
+      const t = range && /bytes=(\d+)-(\d*)/.exec(range);
+      if (!t) return r.fulfill({ status: 200, body: daten, headers: { 'Accept-Ranges': 'bytes' } });
+      const von = +t[1], bis = Math.min(daten.length - 1, t[2] ? +t[2] : daten.length - 1);
+      bereiche.push(m[2] + ':' + von + '-' + bis);
+      // seit 03.11. auf dem Pixel gemessen: auch über die Adresse kommt ab der Dateimitte nichts an („Failed to fetch“).
+      // Nachgebildet für die Kartendateien ab Byte 1: die Karte darf nur über die App-Brücke (Karten.lesen) zeichnen.
+      if (von > 0 && /\.pmtiles$/.test(m[2])) return r.abort('failed');
+      const ab = doppelt ? Math.min(daten.length, 2 * von) : von;
+      r.fulfill({ status: 206, body: daten.subarray(ab, ab + bis - von + 1), headers: { 'Content-Range': 'bytes ' + von + '-' + bis + '/' + daten.length, 'Accept-Ranges': 'bytes' } });
     });
-    localStorage.setItem('gug.blick', JSON.stringify({ lat: 47.585, lon: 11.35, z: 13 }));
-  }));
-  await offCtx.exposeFunction('paketStueck', (id, datei, von, laenge) => {
-    const f = path.join(kartenOrdner, id, datei);
-    if (!/^[a-z0-9-]+$/.test(id) || !/^[a-z0-9.-]+$/.test(datei) || !fs.existsSync(f)) throw new Error('Kartenserver: Datei fehlt');
-    const daten = fs.readFileSync(f), b = daten.subarray(von, Math.min(daten.length, von + laenge));
-    bereiche.push(datei + ':' + von + '-' + (von + b.length - 1) + ' (Brücke)');
-    return { daten: b.toString('base64'), laenge: b.length, dateiLaenge: daten.length };
-  });
-  // die Offline-Nachbildung nutzt dieselbe Routenerzeugung, zählt aber nicht als Anfrage an brouter.de
-  await offCtx.exposeFunction('brouterNach', ll => { const j = brouter('https://brouter.de/brouter?lonlats=' + ll); zaehler.brouter--; return JSON.stringify(j); });
-  const po = await offCtx.newPage();
-  const offFehler = [];
-  po.on('pageerror', e => offFehler.push(e.message));
-  await po.goto(url);
-  await po.waitForFunction(() => !document.querySelector('.nur-offline').hidden, null, { timeout: 8000 });
-  pruef('Offline: Auswahl erscheint mit installiertem Paket', true);
-  await zuSeite(po, 'touren');
-  pruef('Offline: Nachbarpaket nennt die geteilte Routendaten-Kachel (schon auf dem Handy)', /Nachbargebiet.*davon 0 MB schon auf dem Handy \(lädt 2 MB\)/.test(await po.textContent('#paketliste')),
-    await po.textContent('#paketliste'));
-  pruef('Offline: Paket in der Liste, neuere Daten gemeldet', (await po.textContent('#paketliste')).includes('auf dem Handy') && (await po.textContent('#paketliste')).includes('neuere Daten'));
-  // Prüfung auf dem Gerät: Lesen in Teilen, Kopf, Kachel an der Kartenmitte
-  await po.evaluate(() => document.querySelector('#bOfflinePruefen').click());
-  await po.waitForFunction(() => !document.querySelector('#bOfflinePruefen').disabled && document.querySelector('#offlineBericht').textContent.includes('Kachel '), null, { timeout: 8000 }).catch(() => {});
-  const bericht = await po.textContent('#offlineBericht');
-  pruef('Offline prüfen: beide Lesewege gemeldet, Adresse liest, Kopf und Kachel an der Kartenmitte', /Lesen in Teilen \(Adresse\): Status 206.*Kennung „PMTiles“ v3 ✓/.test(bericht) &&
-    /Lesen in Teilen \(Kopfzeile\): (Status 200|Status 206)/.test(bericht) && !/Kopf oder Kachel: FEHLER/.test(bericht) && /Kopf: Zoom \d+–\d+.*✓/.test(bericht) &&
-    /Kachel \d+\/\d+\/\d+ \(Kartenmitte\): \d+ Bytes/.test(bericht) && /hoehe\.pmtiles über Brücke: 16 Bytes ✓/.test(bericht) && /Kacheln lesen über: App-Brücke/.test(bericht) && /Stück Anfang über Brücke \(0\+16384\): 538 Bytes.*Kennung „PMTiles“ ✓/.test(bericht) && await po.evaluate(() => !document.querySelector('#bOfflineBericht').hidden), bericht);
-  await po.click('#bLagen');
-  await po.check('input[name=basis][value=offline]');
-  await po.check('#lageRelief');
-  await po.click('#bLagen');
-  await po.waitForTimeout(2500);
-  // Vektorkarte: Kacheln von protomaps-leaflet sind Canvas mit Inhalt; Relief ebenso
-  // Vektorkarte und Relief getrennt: beide müssen sichtbaren Inhalt haben
-  const gezeichnet = await po.evaluate(() => {
-    const voll = c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4 * 97) if (d[i] > 0) n++; return n; };
-    const ebenen = [...document.querySelectorAll('.leaflet-tile-pane .leaflet-layer')];
-    const zaehlen = es => es.flatMap(e => [...e.querySelectorAll('canvas')]).map(voll);
-    // Vektorkarte: mehr als eine Farbe je Kachel. Bei Lesefehlern malt protomaps-leaflet nur den grauen Hintergrund und
-    // meldet die Kachel trotzdem als geladen (Fehler nur in console.error), so sah es auf dem Pixel aus
-    const farben = c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, f = new Set(); for (let i = 0; i < d.length; i += 4 * 53) f.add(d[i] + ',' + d[i + 1] + ',' + d[i + 2]); return f.size; };
-    const karte = ebenen.filter(e => e.style.zIndex !== '2').flatMap(e => [...e.querySelectorAll('canvas')]);
-    return { relief: zaehlen(ebenen.filter(e => e.style.zIndex === '2')), karte: karte.map(farben) };
-  });
-  pruef('Offline: Vektorkarte zeichnet Inhalt, nicht nur den Hintergrund', gezeichnet.karte.filter(n => n > 1).length >= 4, gezeichnet.karte);
-  pruef('Offline: Relief zeichnet', gezeichnet.relief.filter(n => n > 10).length >= 4, gezeichnet.relief);
-  pruef('Offline: Kartendateien über die App-Brücke gelesen', bereiche.some(b => b.startsWith('karte.pmtiles') && b.endsWith('(Brücke)')) && bereiche.some(b => b.startsWith('hoehe.pmtiles') && b.endsWith('(Brücke)')), bereiche.slice(0, 6));
-  // Rahmen des installierten Pakets bei gewählter Offline-Karte, Name aus der Angebotsliste
-  const rahmen = await po.evaluate(() => ({ n: document.querySelectorAll('path.paket-rahmen').length, name: [...document.querySelectorAll('.paket-rahmen-name')].map(e => e.textContent).join('|') }));
-  pruef('Offline: Rahmen des Pakets mit Namen', rahmen.n === 1 && rahmen.name.includes('Probegebiet mit Gipfel'), rahmen);
-  const ohneRahmen = await po.evaluate(() => {
-    const wahl = v => { const r = document.querySelector('input[name=basis][value=' + v + ']'); r.checked = true; r.dispatchEvent(new Event('change')); };
-    wahl('topo'); const n = document.querySelectorAll('path.paket-rahmen').length; wahl('offline'); return n;
-  });
-  pruef('Offline: Rahmen nur bei gewählter Offline-Karte', ohneRahmen === 0, ohneRahmen);
-  await po.screenshot({ path: path.join(OUT, '11-offline-relief.png') });
-  // gerade Linie über den Berg: Höhen aus dem Paket (Gipfel 1800 m)
-  await po.click('[data-reiter=planen]');
-  await planReiter(po, 'route'); await po.selectOption('#profilwahl', 'linie');
-  const kb2 = await (await po.$('#karte')).boundingBox();
-  await po.mouse.click(kb2.x + kb2.width * 0.3, kb2.y + kb2.height * 0.5);
-  await po.waitForTimeout(300);
-  await po.mouse.click(kb2.x + kb2.width * 0.7, kb2.y + kb2.height * 0.5);
-  await po.waitForSelector('#ergebnis:not([hidden])', { state: 'attached' });
-  await po.waitForFunction(() => document.querySelector('#zHoch').textContent !== '–', null, { timeout: 8000 });
-  const hoch = parseInt(await po.textContent('#zHoch'), 10);
-  pruef('Offline: Höhen der geraden Linie aus dem Paket', hoch > 1700 && hoch < 1810, hoch);
-  await po.screenshot({ path: path.join(OUT, '12-offline-linie.png') });
-  // Route offline: BRouter in der App, brouter.de wird nicht gefragt; Abbiegehinweise gehen an den Navigationsdienst
-  await po.click('#bNeu');
-  await planReiter(po, 'route'); await po.selectOption('#profilwahl', 'wandern');
-  const vorOnline = zaehler.brouter;
-  await po.mouse.click(kb2.x + kb2.width * 0.35, kb2.y + kb2.height * 0.45);
-  await po.waitForTimeout(300);
-  await po.mouse.click(kb2.x + kb2.width * 0.65, kb2.y + kb2.height * 0.55);
-  await po.waitForSelector('#ergebnis:not([hidden])', { state: 'attached' });
-  await po.waitForTimeout(300);
-  const routing = await po.evaluate(() => window.__routing);
-  pruef('Offline-Routing: Engine in der App gefragt, nicht brouter.de', routing.length === 1 && routing[0].profil === 'hiking-mountain' && zaehler.brouter === vorOnline, [routing.length, zaehler.brouter - vorOnline]);
-  pruef('Offline-Routing: Wegtypen aus den Routendaten', (await po.textContent('#wege')).includes('Pfad'));
-  await zuSeite(po, 'unterwegs');
-  await po.click('#bNavi');
-  await po.waitForTimeout(300);
-  const naviStart = await po.evaluate(() => window.__naviStart);
-  // der letzte Aufruf mit Route (danach schickt die App noch die Ausstiege nach, sobald sie geladen sind)
-  const mitRoute = naviStart.filter(o => o.pts);
-  const hw = mitRoute.length ? mitRoute[mitRoute.length - 1].hinweise : null;
-  pruef('Abbiegehinweise an den Navigationsdienst', hw && hw.length === 2 && hw[0][1] === 2 && hw[1][1] === 6 && hw[0][0] < hw[1][0], hw);
-  // Orte entlang der Route aus dem Paket: Overpass wird nicht gefragt
-  await zuSeite(po, 'entdecken');
-  const vorOverpass = zaehler.overpass;
-  await po.click('#bOrte');
-  await po.waitForFunction(() => /Orte|Keine/.test(document.querySelector('#orteStatus').textContent) && !document.querySelector('#bOrte').disabled, null, { timeout: 8000 });
-  const offOrteText = await po.textContent('#ortliste');
-  pruef('Offline-Orte: aus dem Kartenpaket, ohne Overpass', zaehler.overpass === vorOverpass && (await po.textContent('#orteStatus')).includes('Aus dem Kartenpaket') &&
-    offOrteText.includes('Probehütte') && offOrteText.includes('Probegipfel (1800 m)') && !offOrteText.includes('Probemuseum'), [zaehler.overpass - vorOverpass, await po.textContent('#orteStatus'), offOrteText]);
-  // Suche: Treffer aus dem Paket zusammen mit den Online-Treffern
-  await po.fill('#suchfeld', 'Probeg');
-  await po.waitForFunction(() => document.querySelector('#treffer').textContent.includes('Probegipfel'), null, { timeout: 8000 });
-  pruef('Offline-Suche: Treffer aus dem Paket neben den Online-Treffern', (await po.textContent('#treffer')).includes('Gipfel'));
-  // ohne Netz: nur das Paket, Photon wird nicht gefragt
-  await po.evaluate(() => { Object.defineProperty(navigator, 'onLine', { get: () => false, configurable: true }); });
-  const vorPhoton = zaehler.photon;
-  await po.fill('#suchfeld', 'probehutte');
-  await po.waitForFunction(() => document.querySelector('#treffer').textContent.includes('Probehütte'), null, { timeout: 8000 });
-  pruef('Offline-Suche ohne Netz: Paket allein, Schreibweise egal', zaehler.photon === vorPhoton && (await po.textContent('#treffer')).includes('Berghütte · Probedorf'),
-    [zaehler.photon - vorPhoton, await po.textContent('#treffer')]);
-  await po.evaluate(() => { delete navigator.onLine; });
-  // Suchtreffer außerhalb des Pakets: Kartenwahl bleibt „Offline-Karte“, gezeigt wird die topografische Karte
-  pruef('Plan-Hinweis zu Zwischenzielen sichtbar', await po.evaluate(() => !document.querySelector('#planHinweis').hidden));
-  await po.evaluate(() => localStorage.setItem('gug.tippGesehen', 'true'));
-  // Mehrtagestour im Paketgebiet: die Übernachtung kommt auf die Hütte aus dem Paket, Overpass wird nicht gefragt
-  await zuSeite(po, 'planen');
-  const vorOverpassH = zaehler.overpass;
-  await po.selectOption('#profilwahl', 'mehrtag');
-  await po.waitForSelector('#tageZahl [data-zahl="2"]', { timeout: 8000 }).catch(() => {});
-  if (!/Probehütte/.test(await po.textContent('#etappen').catch(() => ''))) await po.click('#tageZahl [data-zahl="2"]').catch(() => {});
-  await po.waitForFunction(() => /Probehütte/.test(document.getElementById('etappen').textContent), null, { timeout: 8000 }).catch(() => {});
-  pruef('Hütten aus dem Kartenpaket: Übernachtung auf der Probehütte, ohne Overpass', (await po.textContent('#etappen')).includes('bis Probehütte') && zaehler.overpass === vorOverpassH,
-    [zaehler.overpass - vorOverpassH, (await po.textContent('#etappen')).slice(0, 160), await po.textContent('#meldung')]);
-  // MTB-Trails nach Schwierigkeit aus dem Kartenpaket: ohne Overpass, Zahl und Quelle in der Legende
-  await po.fill('#suchfeld', 'Probehütte');
-  await po.waitForFunction(() => [...document.querySelectorAll('#treffer button')].some(b => b.textContent.includes('Probehütte')), null, { timeout: 8000 }).catch(() => {});
-  await po.click('#treffer button:has-text("Probehütte")').catch(() => {});
-  await po.waitForTimeout(800);
-  const vorOverpassT = zaehler.overpass;
-  await po.click('#bLagen'); await po.check('#lageTrails');
-  await po.waitForFunction(() => /Trails im Ausschnitt/.test(document.getElementById('trailZahl').textContent), null, { timeout: 8000 }).catch(() => {});
-  pruef('MTB-Trails aus dem Kartenpaket: beide Probetrails, ohne Overpass', (await po.textContent('#trailZahl')) === '2 Trails im Ausschnitt (aus dem Kartenpaket).' &&
-    zaehler.overpass === vorOverpassT && await po.isVisible('#trailLegende'), [await po.textContent('#trailZahl'), zaehler.overpass - vorOverpassT, await po.evaluate(() => document.querySelector('#karte') && 0)]);
-  await po.uncheck('#lageTrails');
-  await po.click('#bLagen');
-  // Wege in der Nähe aus dem Kartenpaket: Liste mit Länge und Verlauf ohne Waymarked Trails und Overpass
-  const vorOverpassW = zaehler.overpass;
-  let wmtFragen = 0;
-  const wmtZaehlen = r => { wmtFragen++; r.fallback(); };
-  await po.route(/waymarkedtrails\.org\/api/, wmtZaehlen);
-  await zuSeite(po, 'entdecken');
-  await po.selectOption('#wegeUmkreis', '2000');
-  await po.click('#bWege');
-  await po.waitForFunction(() => /aus dem Kartenpaket/.test(document.getElementById('wegeStatus').textContent), null, { timeout: 8000 }).catch(() => {});
-  const offWege = await po.$$eval('#wegeListe li', l => l.map(x => x.textContent));
-  pruef('Wege aus dem Kartenpaket: nur die Wanderroute, mit Länge, Rundweg und Netz', offWege.length === 1 && /Proberunde.*[\d,]+ km · Rundweg · örtlich · Nr\. P1/.test(offWege[0]), [offWege, await po.textContent('#wegeStatus')]);
-  await po.click('#wegeListe li >> nth=0');
-  await po.waitForFunction(() => /„Proberunde“: /.test(document.getElementById('wegeStatus').textContent), null, { timeout: 8000 }).catch(() => {});
-  pruef('Wege aus dem Kartenpaket: Verlauf sofort, in zwei Stücken, ohne Netzdienst', /„Proberunde“: [\d,]+ (m|km) in 2 Stücken/.test(await po.textContent('#wegeStatus')) &&
-    zaehler.overpass === vorOverpassW && wmtFragen === 0, [await po.textContent('#wegeStatus'), zaehler.overpass - vorOverpassW, wmtFragen]);
-  await po.unroute(/waymarkedtrails\.org\/api/, wmtZaehlen);
-  await zuSeite(po, 'planen');
-  await po.selectOption('#profilwahl', 'wandern');
-  await po.waitForTimeout(500);
-  await po.fill('#suchfeld', 'Teststadt');
-  await po.waitForFunction(() => [...document.querySelectorAll('#treffer button')].some(b => b.textContent.includes('Teststadt')), null, { timeout: 8000 });
-  await po.click('#treffer button:has-text("Teststadt")');
-  await po.waitForTimeout(800);
-  pruef('Offline-Karte außerhalb des Pakets: Wahl bleibt, topografisch gezeigt mit Hinweis', await po.evaluate(() => document.querySelector('input[name=basis][value=offline]').checked &&
-    !document.querySelector('#offlineAussen').hidden && [...document.querySelectorAll('.leaflet-tile-pane img')].some(i => i.src.includes('opentopomap'))));
-  pruef('Kartenwahl führt zu den Kartenpaketen', await po.evaluate(() => !document.querySelector('#bPakete').hidden));
-  // Suchtreffer als Zwischenziel vor dem Ziel einfügen
-  const vorPunkte = await po.$$eval('.wp', l => l.length);
-  await po.click('.leaflet-popup button:has-text("Als Zwischenziel")');
-  await po.waitForTimeout(600);
-  const punkte = await po.$$eval('.wp', l => l.map(e => e.textContent));
-  pruef('Suchtreffer als Zwischenziel: vor dem Ziel eingefügt', punkte.length === vorPunkte + 1 && punkte[punkte.length - 1] === 'Z' && punkte.includes('1'), punkte);
-  pruef('Offline: keine Skriptfehler', offFehler.length === 0, offFehler);
-  await offCtx.close();
+    // kein Netz für Höhen: die gerade Linie muss ihre Höhen aus dem Paket holen
+    await offCtx.route(/api\.open-meteo\.com\/v1\/elevation/, r => r.fulfill({ status: 503, body: 'kein Netz' }));
+    await offCtx.addInitScript(bruecke.mit(() => {
+      const paket = { id: 'probe', name: 'Probegebiet', bbox: [11.30, 47.55, 11.40, 47.62], maxzoom: 14, hoehe_maxzoom: 12, stand: '2026-10-31',
+        dateien: [{ name: 'karte.pmtiles', groesse: 538 }, { name: 'hoehe.pmtiles', groesse: 281086 }, { name: 'routing-e10-n45.rd5', kachel: 'E10_N45', groesse: 1000, sha256: 'ab12' }, { name: 'orte.json.gz', groesse: 400 }] };
+      // Nachbarpaket mit derselben Routendaten-Kachel (Name und Prüfsumme gleich): die App übernimmt sie aus „probe“
+      const nachbar = { id: 'nachbar', name: 'Nachbargebiet', bbox: [11.40, 47.55, 11.50, 47.62], maxzoom: 14, stand: '2026-11-30',
+        dateien: [{ name: 'karte.pmtiles', groesse: 2 * 1048576, sha256: 'cd34' }, { name: 'routing-e10-n45.rd5', kachel: 'E10_N45', groesse: 1000, sha256: 'ab12' }] };
+      window.__routing = []; window.__naviStart = [];
+      window.__bruecke({
+        Karten: {
+          liste: async () => ({ installiert: [paket], verfuegbar: { pakete: [Object.assign({}, paket, { stand: '2026-11-30', name: 'Probegebiet mit Gipfel' }), nachbar] }, frei: 5e9 }),
+          status: async () => ({ laufend: [] }), laden: async () => {}, loeschen: async () => {}, addListener: () => {},
+          // wie KartenPlugin.lesen: Stück der Datei als Base64
+          lesen: async o => window.paketStueck(o.id, o.datei, o.von, o.laenge)
+        },
+        Routing: {
+          // Offline-Engine: antwortet wie BRouter (Nachbildung aus dem Test), ohne Netz
+          route: async o => { window.__routing.push(o); return { geojson: await window.brouterNach(o.punkte.map(p => p.join(',')).join('|')) }; }
+        },
+        Navi: {
+          starten: async o => { window.__naviStart.push(o); return { laeuft: true, folgen: !!o.folgen }; }, status: async () => ({ laeuft: false }), aufzeichnungHolen: async () => ({ spur: [] }),
+          teilen: async () => {}, drucken: async () => {}, addListener: () => {}
+        }
+      });
+      localStorage.setItem('gug.blick', JSON.stringify({ lat: 47.585, lon: 11.35, z: 13 }));
+    }));
+    await offCtx.exposeFunction('paketStueck', (id, datei, von, laenge) => {
+      const f = path.join(kartenOrdner, id, datei);
+      if (!/^[a-z0-9-]+$/.test(id) || !/^[a-z0-9.-]+$/.test(datei) || !fs.existsSync(f)) throw new Error('Kartenserver: Datei fehlt');
+      const daten = fs.readFileSync(f), b = daten.subarray(von, Math.min(daten.length, von + laenge));
+      bereiche.push(datei + ':' + von + '-' + (von + b.length - 1) + ' (Brücke)');
+      return { daten: b.toString('base64'), laenge: b.length, dateiLaenge: daten.length };
+    });
+    // die Offline-Nachbildung nutzt dieselbe Routenerzeugung, zählt aber nicht als Anfrage an brouter.de
+    await offCtx.exposeFunction('brouterNach', ll => { const j = brouter('https://brouter.de/brouter?lonlats=' + ll); zaehler.brouter--; return JSON.stringify(j); });
+    const po = await offCtx.newPage();
+    const offFehler = [];
+    po.on('pageerror', e => offFehler.push(e.message));
+    await po.goto(url);
+    await po.waitForFunction(() => !document.querySelector('.nur-offline').hidden, null, { timeout: 8000 });
+    pruef('Offline: Auswahl erscheint mit installiertem Paket', true);
+    await zuSeite(po, 'touren');
+    pruef('Offline: Nachbarpaket nennt die geteilte Routendaten-Kachel (schon auf dem Handy)', /Nachbargebiet.*davon 0 MB schon auf dem Handy \(lädt 2 MB\)/.test(await po.textContent('#paketliste')),
+      await po.textContent('#paketliste'));
+    pruef('Offline: Paket in der Liste, neuere Daten gemeldet', (await po.textContent('#paketliste')).includes('auf dem Handy') && (await po.textContent('#paketliste')).includes('neuere Daten'));
+    // Prüfung auf dem Gerät: Lesen in Teilen, Kopf, Kachel an der Kartenmitte
+    await po.evaluate(() => document.querySelector('#bOfflinePruefen').click());
+    await po.waitForFunction(() => !document.querySelector('#bOfflinePruefen').disabled && document.querySelector('#offlineBericht').textContent.includes('Kachel '), null, { timeout: 8000 }).catch(() => {});
+    const bericht = await po.textContent('#offlineBericht');
+    pruef('Offline prüfen: beide Lesewege gemeldet, Adresse liest, Kopf und Kachel an der Kartenmitte', /Lesen in Teilen \(Adresse\): Status 206.*Kennung „PMTiles“ v3 ✓/.test(bericht) &&
+      /Lesen in Teilen \(Kopfzeile\): (Status 200|Status 206)/.test(bericht) && !/Kopf oder Kachel: FEHLER/.test(bericht) && /Kopf: Zoom \d+–\d+.*✓/.test(bericht) &&
+      /Kachel \d+\/\d+\/\d+ \(Kartenmitte\): \d+ Bytes/.test(bericht) && /hoehe\.pmtiles über Brücke: 16 Bytes ✓/.test(bericht) && /Kacheln lesen über: App-Brücke/.test(bericht) && /Stück Anfang über Brücke \(0\+16384\): 538 Bytes.*Kennung „PMTiles“ ✓/.test(bericht) && await po.evaluate(() => !document.querySelector('#bOfflineBericht').hidden), bericht);
+    await po.click('#bLagen');
+    await po.check('input[name=basis][value=offline]');
+    await po.check('#lageRelief');
+    await po.click('#bLagen');
+    await po.waitForTimeout(2500);
+    // Vektorkarte: Kacheln von protomaps-leaflet sind Canvas mit Inhalt; Relief ebenso
+    // Vektorkarte und Relief getrennt: beide müssen sichtbaren Inhalt haben
+    const gezeichnet = await po.evaluate(() => {
+      const voll = c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4 * 97) if (d[i] > 0) n++; return n; };
+      const ebenen = [...document.querySelectorAll('.leaflet-tile-pane .leaflet-layer')];
+      const zaehlen = es => es.flatMap(e => [...e.querySelectorAll('canvas')]).map(voll);
+      // Vektorkarte: mehr als eine Farbe je Kachel. Bei Lesefehlern malt protomaps-leaflet nur den grauen Hintergrund und
+      // meldet die Kachel trotzdem als geladen (Fehler nur in console.error), so sah es auf dem Pixel aus
+      const farben = c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, f = new Set(); for (let i = 0; i < d.length; i += 4 * 53) f.add(d[i] + ',' + d[i + 1] + ',' + d[i + 2]); return f.size; };
+      const karte = ebenen.filter(e => e.style.zIndex !== '2').flatMap(e => [...e.querySelectorAll('canvas')]);
+      return { relief: zaehlen(ebenen.filter(e => e.style.zIndex === '2')), karte: karte.map(farben) };
+    });
+    pruef('Offline: Vektorkarte zeichnet Inhalt, nicht nur den Hintergrund', gezeichnet.karte.filter(n => n > 1).length >= 4, gezeichnet.karte);
+    pruef('Offline: Relief zeichnet', gezeichnet.relief.filter(n => n > 10).length >= 4, gezeichnet.relief);
+    pruef('Offline: Kartendateien über die App-Brücke gelesen', bereiche.some(b => b.startsWith('karte.pmtiles') && b.endsWith('(Brücke)')) && bereiche.some(b => b.startsWith('hoehe.pmtiles') && b.endsWith('(Brücke)')), bereiche.slice(0, 6));
+    // Rahmen des installierten Pakets bei gewählter Offline-Karte, Name aus der Angebotsliste
+    const rahmen = await po.evaluate(() => ({ n: document.querySelectorAll('path.paket-rahmen').length, name: [...document.querySelectorAll('.paket-rahmen-name')].map(e => e.textContent).join('|') }));
+    pruef('Offline: Rahmen des Pakets mit Namen', rahmen.n === 1 && rahmen.name.includes('Probegebiet mit Gipfel'), rahmen);
+    const ohneRahmen = await po.evaluate(() => {
+      const wahl = v => { const r = document.querySelector('input[name=basis][value=' + v + ']'); r.checked = true; r.dispatchEvent(new Event('change')); };
+      wahl('topo'); const n = document.querySelectorAll('path.paket-rahmen').length; wahl('offline'); return n;
+    });
+    pruef('Offline: Rahmen nur bei gewählter Offline-Karte', ohneRahmen === 0, ohneRahmen);
+    await po.screenshot({ path: path.join(OUT, '11-offline-relief.png') });
+    // gerade Linie über den Berg: Höhen aus dem Paket (Gipfel 1800 m)
+    await po.click('[data-reiter=planen]');
+    await planReiter(po, 'route'); await po.selectOption('#profilwahl', 'linie');
+    const kb2 = await (await po.$('#karte')).boundingBox();
+    await po.mouse.click(kb2.x + kb2.width * 0.3, kb2.y + kb2.height * 0.5);
+    await po.waitForTimeout(300);
+    await po.mouse.click(kb2.x + kb2.width * 0.7, kb2.y + kb2.height * 0.5);
+    await po.waitForSelector('#ergebnis:not([hidden])', { state: 'attached' });
+    await po.waitForFunction(() => document.querySelector('#zHoch').textContent !== '–', null, { timeout: 8000 });
+    const hoch = parseInt(await po.textContent('#zHoch'), 10);
+    pruef('Offline: Höhen der geraden Linie aus dem Paket', hoch > 1700 && hoch < 1810, hoch);
+    await po.screenshot({ path: path.join(OUT, '12-offline-linie.png') });
+    // Route offline: BRouter in der App, brouter.de wird nicht gefragt; Abbiegehinweise gehen an den Navigationsdienst
+    await po.click('#bNeu');
+    await planReiter(po, 'route'); await po.selectOption('#profilwahl', 'wandern');
+    const vorOnline = zaehler.brouter;
+    await po.mouse.click(kb2.x + kb2.width * 0.35, kb2.y + kb2.height * 0.45);
+    await po.waitForTimeout(300);
+    await po.mouse.click(kb2.x + kb2.width * 0.65, kb2.y + kb2.height * 0.55);
+    await po.waitForSelector('#ergebnis:not([hidden])', { state: 'attached' });
+    await po.waitForTimeout(300);
+    const routing = await po.evaluate(() => window.__routing);
+    pruef('Offline-Routing: Engine in der App gefragt, nicht brouter.de', routing.length === 1 && routing[0].profil === 'hiking-mountain' && zaehler.brouter === vorOnline, [routing.length, zaehler.brouter - vorOnline]);
+    pruef('Offline-Routing: Wegtypen aus den Routendaten', (await po.textContent('#wege')).includes('Pfad'));
+    await zuSeite(po, 'unterwegs');
+    await po.click('#bNavi');
+    await po.waitForTimeout(300);
+    const naviStart = await po.evaluate(() => window.__naviStart);
+    // der letzte Aufruf mit Route (danach schickt die App noch die Ausstiege nach, sobald sie geladen sind)
+    const mitRoute = naviStart.filter(o => o.pts);
+    const hw = mitRoute.length ? mitRoute[mitRoute.length - 1].hinweise : null;
+    pruef('Abbiegehinweise an den Navigationsdienst', hw && hw.length === 2 && hw[0][1] === 2 && hw[1][1] === 6 && hw[0][0] < hw[1][0], hw);
+    // Orte entlang der Route aus dem Paket: Overpass wird nicht gefragt
+    await zuSeite(po, 'entdecken');
+    const vorOverpass = zaehler.overpass;
+    await po.click('#bOrte');
+    await po.waitForFunction(() => /Orte|Keine/.test(document.querySelector('#orteStatus').textContent) && !document.querySelector('#bOrte').disabled, null, { timeout: 8000 });
+    const offOrteText = await po.textContent('#ortliste');
+    pruef('Offline-Orte: aus dem Kartenpaket, ohne Overpass', zaehler.overpass === vorOverpass && (await po.textContent('#orteStatus')).includes('Aus dem Kartenpaket') &&
+      offOrteText.includes('Probehütte') && offOrteText.includes('Probegipfel (1800 m)') && !offOrteText.includes('Probemuseum'), [zaehler.overpass - vorOverpass, await po.textContent('#orteStatus'), offOrteText]);
+    // Suche: Treffer aus dem Paket zusammen mit den Online-Treffern
+    await po.fill('#suchfeld', 'Probeg');
+    await po.waitForFunction(() => document.querySelector('#treffer').textContent.includes('Probegipfel'), null, { timeout: 8000 });
+    pruef('Offline-Suche: Treffer aus dem Paket neben den Online-Treffern', (await po.textContent('#treffer')).includes('Gipfel'));
+    // ohne Netz: nur das Paket, Photon wird nicht gefragt
+    await po.evaluate(() => { Object.defineProperty(navigator, 'onLine', { get: () => false, configurable: true }); });
+    const vorPhoton = zaehler.photon;
+    await po.fill('#suchfeld', 'probehutte');
+    await po.waitForFunction(() => document.querySelector('#treffer').textContent.includes('Probehütte'), null, { timeout: 8000 });
+    pruef('Offline-Suche ohne Netz: Paket allein, Schreibweise egal', zaehler.photon === vorPhoton && (await po.textContent('#treffer')).includes('Berghütte · Probedorf'),
+      [zaehler.photon - vorPhoton, await po.textContent('#treffer')]);
+    await po.evaluate(() => { delete navigator.onLine; });
+    // Suchtreffer außerhalb des Pakets: Kartenwahl bleibt „Offline-Karte“, gezeigt wird die topografische Karte
+    pruef('Plan-Hinweis zu Zwischenzielen sichtbar', await po.evaluate(() => !document.querySelector('#planHinweis').hidden));
+    await po.evaluate(() => localStorage.setItem('gug.tippGesehen', 'true'));
+    // Mehrtagestour im Paketgebiet: die Übernachtung kommt auf die Hütte aus dem Paket, Overpass wird nicht gefragt
+    await zuSeite(po, 'planen');
+    const vorOverpassH = zaehler.overpass;
+    await po.selectOption('#profilwahl', 'mehrtag');
+    await po.waitForSelector('#tageZahl [data-zahl="2"]', { timeout: 8000 }).catch(() => {});
+    if (!/Probehütte/.test(await po.textContent('#etappen').catch(() => ''))) await po.click('#tageZahl [data-zahl="2"]').catch(() => {});
+    await po.waitForFunction(() => /Probehütte/.test(document.getElementById('etappen').textContent), null, { timeout: 8000 }).catch(() => {});
+    pruef('Hütten aus dem Kartenpaket: Übernachtung auf der Probehütte, ohne Overpass', (await po.textContent('#etappen')).includes('bis Probehütte') && zaehler.overpass === vorOverpassH,
+      [zaehler.overpass - vorOverpassH, (await po.textContent('#etappen')).slice(0, 160), await po.textContent('#meldung')]);
+    // MTB-Trails nach Schwierigkeit aus dem Kartenpaket: ohne Overpass, Zahl und Quelle in der Legende
+    await po.fill('#suchfeld', 'Probehütte');
+    await po.waitForFunction(() => [...document.querySelectorAll('#treffer button')].some(b => b.textContent.includes('Probehütte')), null, { timeout: 8000 }).catch(() => {});
+    await po.click('#treffer button:has-text("Probehütte")').catch(() => {});
+    await po.waitForTimeout(800);
+    const vorOverpassT = zaehler.overpass;
+    await po.click('#bLagen'); await po.check('#lageTrails');
+    await po.waitForFunction(() => /Trails im Ausschnitt/.test(document.getElementById('trailZahl').textContent), null, { timeout: 8000 }).catch(() => {});
+    pruef('MTB-Trails aus dem Kartenpaket: beide Probetrails, ohne Overpass', (await po.textContent('#trailZahl')) === '2 Trails im Ausschnitt (aus dem Kartenpaket).' &&
+      zaehler.overpass === vorOverpassT && await po.isVisible('#trailLegende'), [await po.textContent('#trailZahl'), zaehler.overpass - vorOverpassT, await po.evaluate(() => document.querySelector('#karte') && 0)]);
+    await po.uncheck('#lageTrails');
+    await po.click('#bLagen');
+    // Wege in der Nähe aus dem Kartenpaket: Liste mit Länge und Verlauf ohne Waymarked Trails und Overpass
+    const vorOverpassW = zaehler.overpass;
+    let wmtFragen = 0;
+    const wmtZaehlen = r => { wmtFragen++; r.fallback(); };
+    await po.route(/waymarkedtrails\.org\/api/, wmtZaehlen);
+    await zuSeite(po, 'entdecken');
+    await po.selectOption('#wegeUmkreis', '2000');
+    await po.click('#bWege');
+    await po.waitForFunction(() => /aus dem Kartenpaket/.test(document.getElementById('wegeStatus').textContent), null, { timeout: 8000 }).catch(() => {});
+    const offWege = await po.$$eval('#wegeListe li', l => l.map(x => x.textContent));
+    pruef('Wege aus dem Kartenpaket: nur die Wanderroute, mit Länge, Rundweg und Netz', offWege.length === 1 && /Proberunde.*[\d,]+ km · Rundweg · örtlich · Nr\. P1/.test(offWege[0]), [offWege, await po.textContent('#wegeStatus')]);
+    await po.click('#wegeListe li >> nth=0');
+    await po.waitForFunction(() => /„Proberunde“: /.test(document.getElementById('wegeStatus').textContent), null, { timeout: 8000 }).catch(() => {});
+    pruef('Wege aus dem Kartenpaket: Verlauf sofort, in zwei Stücken, ohne Netzdienst', /„Proberunde“: [\d,]+ (m|km) in 2 Stücken/.test(await po.textContent('#wegeStatus')) &&
+      zaehler.overpass === vorOverpassW && wmtFragen === 0, [await po.textContent('#wegeStatus'), zaehler.overpass - vorOverpassW, wmtFragen]);
+    await po.unroute(/waymarkedtrails\.org\/api/, wmtZaehlen);
+    await zuSeite(po, 'planen');
+    await po.selectOption('#profilwahl', 'wandern');
+    await po.waitForTimeout(500);
+    await po.fill('#suchfeld', 'Teststadt');
+    await po.waitForFunction(() => [...document.querySelectorAll('#treffer button')].some(b => b.textContent.includes('Teststadt')), null, { timeout: 8000 });
+    await po.click('#treffer button:has-text("Teststadt")');
+    await po.waitForTimeout(800);
+    pruef('Offline-Karte außerhalb des Pakets: Wahl bleibt, topografisch gezeigt mit Hinweis', await po.evaluate(() => document.querySelector('input[name=basis][value=offline]').checked &&
+      !document.querySelector('#offlineAussen').hidden && [...document.querySelectorAll('.leaflet-tile-pane img')].some(i => i.src.includes('opentopomap'))));
+    pruef('Kartenwahl führt zu den Kartenpaketen', await po.evaluate(() => !document.querySelector('#bPakete').hidden));
+    // Suchtreffer als Zwischenziel vor dem Ziel einfügen
+    const vorPunkte = await po.$$eval('.wp', l => l.length);
+    await po.click('.leaflet-popup button:has-text("Als Zwischenziel")');
+    await po.waitForTimeout(600);
+    const punkte = await po.$$eval('.wp', l => l.map(e => e.textContent));
+    pruef('Suchtreffer als Zwischenziel: vor dem Ziel eingefügt', punkte.length === vorPunkte + 1 && punkte[punkte.length - 1] === 'Z' && punkte.includes('1'), punkte);
+    pruef('Offline: keine Skriptfehler', offFehler.length === 0, offFehler);
+    await offCtx.close();
+  }
 
   // Telefon
   const tel = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
@@ -2981,5 +3000,6 @@ function pruef(name, bed, info) {
   await browser.close();
   srv.close();
   console.log('Klicktest: ' + ok + ' bestanden, ' + fehler + ' fehlgeschlagen · Anfragen ' + JSON.stringify(zaehler));
+  if (uebersprungen.length) console.log('⚠ Nicht vollständig, übersprungen: ' + uebersprungen.join('; ') + '. Vollständig läuft er in GitHub Actions.');
   process.exit(fehler ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
