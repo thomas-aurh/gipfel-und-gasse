@@ -186,7 +186,7 @@ function testkartenBauen(ordner) {
     }
   }
   if (process.env.CI) throw new Error('Testkarten nicht gebaut: ' + gruende.join(' | '));
-  uebersprungen.push('Offline-Karten in der App (Testkarten ohne Python nicht gebaut: ' + gruende.join(' | ') + ')');
+  uebersprungen.push('Offline-Karten in der App (Testkarten nicht gebaut: ' + gruende.join(' | ') + ')');
   console.log('⚠ übersprungen: ' + uebersprungen[uebersprungen.length - 1]);
   return false;
 }

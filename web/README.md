@@ -72,7 +72,7 @@ bleibt der Teil Pflicht und ein Fehler bricht ab. Fallen beim Schreiben neuer Sc
 - Neue Blöcke im Klicktest mit eigenen Variablennamen (Präfix je Block): alles läuft in einer Funktion, ein doppeltes
   `const` (07.11.: `po`) ist ein SyntaxError, und der ganze Test startet nicht.
 - In der Cloud brechen die App-Schritte („App: Hinweis für gesperrten Bildschirm“ und folgende) ab, wenn das
-  Offline-Bündel fehlt (fehlen nur die Python-Pakete, wird der Teil mit den Offline-Karten übersprungen): erst `npm ci` im Hauptordner und `pip install mapbox-vector-tile==2.2.0
+  Offline-Bündel fehlt (fehlen nur die Python-Pakete und ist `CI` nicht gesetzt, wird der Teil mit den Offline-Karten übersprungen): erst `npm ci` im Hauptordner und `pip install mapbox-vector-tile==2.2.0
   pmtiles==3.8.1 pillow==12.3.0` (wie `app.yml`), dann läuft der ganze Klicktest auch dort grün (15.11. gemessen).
 - Nach jeder Änderung, auch einer Umbenennung per `sed`, vor dem Push noch einmal `sh pruefen.sh` und den Klicktest:
   15.11. nach dem letzten Lauf umbenannt, der neue Name war im selben Test schon vergeben, Job `klicktest` rot.
