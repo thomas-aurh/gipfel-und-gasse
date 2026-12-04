@@ -739,8 +739,8 @@ pruef('Etappen: Tour aus der Sicherung behält die Übernachtung', etTour && JSO
 
 // Erinnerung an die Sicherung
 const sbB = R.sicherungBestand({ touren: [{}, {}, {}], tagebuch: { reisen: [{}], eintraege: [{ fotos: ['a', 'b'] }, { fotos: [] }, {}] }, ziele: { ziele: [{}] }, gipfel: { g1: {}, g2: {} } });
-pruef('Sicherung: Bestand gezählt', JSON.stringify(sbB) === '{"touren":3,"eintraege":3,"fotos":2,"ziele":1,"gipfel":2}', sbB);
-pruef('Sicherung: leerer Bestand ohne Fehler', JSON.stringify(R.sicherungBestand({})) === '{"touren":0,"eintraege":0,"fotos":0,"ziele":0,"gipfel":0}' && JSON.stringify(R.sicherungBestand(null)) === '{"touren":0,"eintraege":0,"fotos":0,"ziele":0,"gipfel":0}');
+pruef('Sicherung: Bestand gezählt', JSON.stringify(sbB) === '{"touren":3,"eintraege":3,"fotos":2,"ziele":1,"gipfel":2,"stempel":{}}', sbB);
+pruef('Sicherung: leerer Bestand ohne Fehler', JSON.stringify(R.sicherungBestand({})) === '{"touren":0,"eintraege":0,"fotos":0,"ziele":0,"gipfel":0,"stempel":{}}' && JSON.stringify(R.sicherungBestand(null)) === '{"touren":0,"eintraege":0,"fotos":0,"ziele":0,"gipfel":0,"stempel":{}}');
 const sbLeer = R.sicherungHinweis(R.sicherungBestand({}), null);
 pruef('Sicherung: nichts da, nichts fällig', !sbLeer.faellig && sbLeer.text === 'Noch keine Sicherung.', sbLeer);
 const sbNie = R.sicherungHinweis(sbB, null);
@@ -756,6 +756,18 @@ const sbWeniger = R.sicherungHinweis({ touren: 1, eintraege: 0, fotos: 0, ziele:
 pruef('Sicherung: Gelöschtes zählt nicht als neu', !sbWeniger.faellig && sbWeniger.neu.touren === 0, sbWeniger);
 pruef('Sicherung: heute und gestern', R.sicherungHinweis(sbB, sbAlt, new Date(2026, 10, 10, 23)).text.includes('(heute)') && R.sicherungHinweis(sbB, sbAlt, new Date(2026, 10, 11, 1)).text.includes('(gestern)'));
 pruef('Sicherung: kaputter Zeitstempel wie nie gesichert', R.sicherungHinweis(sbB, { zeit: 'gestern' }).faellig && R.sicherungHinweis(sbB, { zeit: 'gestern' }).text.startsWith('Noch nie'));
+// geänderte Touren: Stempel je Tour, zählt nur für Touren, die es bei der Sicherung schon gab
+const sgA = R.sicherungBestand({ touren: [{ id: 'a', name: 'Herzogstand' }, { id: 'b', name: 'Jochberg' }] });
+const sgB = R.sicherungBestand({ touren: [{ id: 'a', name: 'Herzogstand', ordner: 'Kochel' }, { id: 'b', name: 'Jochberg' }, { id: 'c', name: 'Neu' }] });
+const sgAlt = { zeit: new Date(2026, 10, 10, 18).toISOString(), bestand: sgA };
+const sg20 = R.sicherungHinweis(sgB, sgAlt, new Date(2026, 10, 30, 9));
+pruef('Sicherung: Stempel gleich bei gleichem Inhalt, anders bei geändertem', sgA.stempel.b === sgB.stempel.b && sgA.stempel.a !== sgB.stempel.a && Object.keys(sgB.stempel).length === 3, [sgA.stempel, sgB.stempel]);
+pruef('Sicherung: neue und geänderte Tour im Text, fällig', sg20.faellig && sg20.neu.geaendert === 1 && sg20.text.endsWith('seitdem neu: 1 Tour; geändert: 1 Tour.'), sg20);
+const sgNurAnders = R.sicherungHinweis(R.sicherungBestand({ touren: [{ id: 'a', name: 'Herzogstand', ordner: 'Kochel' }, { id: 'b', name: 'Jochberg' }] }), sgAlt, new Date(2026, 10, 30, 9));
+pruef('Sicherung: nur geändert reicht für den Hinweis', sgNurAnders.faellig && sgNurAnders.text.endsWith('seitdem geändert: 1 Tour.'), sgNurAnders);
+const sgOhne = R.sicherungHinweis(sgB, { zeit: sgAlt.zeit, bestand: { touren: 2, eintraege: 0, fotos: 0, ziele: 0, gipfel: 0 } }, new Date(2026, 10, 30, 9));
+pruef('Sicherung: alte Sicherung ohne Stempel zählt nichts als geändert', sgOhne.neu.geaendert === 0 && sgOhne.text.endsWith('seitdem neu: 1 Tour.'), sgOhne);
+pruef('Sicherung: gelöschte Tour ist keine geänderte', R.sicherungHinweis(R.sicherungBestand({ touren: [{ id: 'b', name: 'Jochberg' }] }), sgAlt, new Date(2026, 10, 30, 9)).neu.geaendert === 0);
 
 // Füllstand des Browser-Speichers
 const spLeer = R.speicherStand(0), sp1 = R.speicherStand(1234567), sp69 = R.speicherStand(3.47e6), sp70 = R.speicherStand(3.5e6);

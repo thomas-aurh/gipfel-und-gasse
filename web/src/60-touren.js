@@ -611,6 +611,8 @@ let blobAusgeben = async function (datei, blob) {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 };
+// In der App (75-app.js): teilenGewaehlt(datei, f) ruft f, sobald im Teilen-Menü für diese Datei ein Ziel gewählt wurde
+let teilenGewaehlt = null;
 
 function gpxHerunter(name, pts, wps) {
   dateiAusgeben(dateiname(name) + '.gpx', R.gpxSchreiben(name, pts, wps), 'application/gpx+xml');
@@ -635,10 +637,13 @@ async function sicherungSpeichern() {
   }
   const json = JSON.stringify({ app: 'gipfel-und-gasse', version: 2, erstellt: new Date().toISOString(), touren: liste, ordner: ordnerGespeichert(), ordnerFarben: ordnerFarben(), tagebuch: tb.tagebuch, fotoDateien, reiseziele: ziele, gipfelbuch: gipfelbuchLesen() });
   dateien.unshift({ name: 'sicherung.json', daten: new TextEncoder().encode(json) });
-  await blobAusgeben('gipfel-und-gasse-sicherung-' + tag + '.zip', new Blob(R.zipTeile(dateien), { type: 'application/zip' }), 'application/zip');
-  // gemerkt für die Erinnerung (in der App auch dann, wenn das Teilen-Menü abgebrochen wird: das sieht die Seite nicht)
-  SPEICHER.schreiben('sicherungZuletzt', { zeit: new Date().toISOString(), bestand: sicherungBestandJetzt() });
-  sicherungHinweisZeigen();
+  const datei = 'gipfel-und-gasse-sicherung-' + tag + '.zip', stand = { zeit: new Date().toISOString(), bestand: sicherungBestandJetzt() };
+  // gemerkt für die Erinnerung: im Browser mit dem Herunterladen, in der App erst, wenn im Teilen-Menü ein Ziel gewählt
+  // wurde (Abbrechen zählt nicht; vor dem Öffnen angemeldet); gemerkt wird der Stand von eben, nicht der beim Wählen
+  const merken = () => { SPEICHER.schreiben('sicherungZuletzt', stand); sicherungHinweisZeigen(); };
+  if (teilenGewaehlt) teilenGewaehlt(datei, merken);
+  await blobAusgeben(datei, new Blob(R.zipTeile(dateien), { type: 'application/zip' }), 'application/zip');
+  if (!teilenGewaehlt) merken();
   // nicht still: ein Foto, das sich nicht lesen ließ, fehlt in dieser Sicherung
   if (tb.fehlen) melde('Achtung: ' + tb.fehlen + (tb.fehlen === 1 ? ' Foto ließ' : ' Fotos ließen') + ' sich nicht lesen und fehlen in der Sicherung.', 8);
 }

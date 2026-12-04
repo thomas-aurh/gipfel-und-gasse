@@ -115,7 +115,9 @@ vielen Fotos nicht zu groß für den Speicher. „📥 Sicherung laden“ nimmt 
 den Fotos als Text) und ergänzt, was fehlt. Unter den Knöpfen steht, wann zuletzt gesichert wurde und was seitdem neu ist. Ist seit der
 letzten Sicherung etwas dazugekommen (Touren, Tagebuch-Einträge, Fotos, Reiseziele, Gipfel) und liegt sie mindestens 14
 Tage zurück, oder wurde noch nie gesichert, erinnert ein Hinweis unter *Ich* daran („💾 Jetzt sichern“ oder „Später“ für
-7 Tage). Geänderte Touren zählen nicht als neu, nur hinzugekommene.
+7 Tage). Geänderte Touren zählen mit („seitdem geändert: 1 Tour“; erkannt über eine Prüfzahl je Tour, die mit der
+Sicherung gemerkt wird), geänderte Tagebuch-Einträge nicht. In der App gilt eine Sicherung erst als gemacht, wenn im
+Teilen-Menü ein Ziel gewählt wurde (Abbrechen zählt nicht); ob das Ziel die Datei danach auch speichert, sieht die App nicht.
 
 **Speicher für Touren:** Touren samt aufgezeichneter Spur liegen im `localStorage`. Angenommen sind 5 Mio. Zeichen je
 Adresse (so bei Chrome; Firefox und Safari nicht gemessen); auf GitHub Pages teilen sich alle Seiten unter

@@ -289,6 +289,10 @@ if (NATIV) {
     }
     await Navi.teilen({ name: datei, mime, entwurf: true });
   };
+  // Teilen-Menü: „geteilt“ kommt nur, wenn ein Ziel gewählt wurde (TeilenEmpfaenger); wer auf die Datei wartet, wird gerufen
+  const teilenWarten = new Map();
+  Navi.addListener('geteilt', d => { const f = d && teilenWarten.get(d.name); if (f) { teilenWarten.delete(d.name); f(d); } });
+  teilenGewaehlt = (datei, f) => teilenWarten.set(datei, f);
   // Erinnerung nach der geplanten Rückkehr als Mitteilung von Android, auch bei geschlossener App
   bescheidMitteilung = (bis, name) => {
     Navi.erinnern({ zeit: bis, titel: 'Bist du gut angekommen?', text: (name ? name + ': ' : '') + 'geplante Rückkehr ' + R.uhr(new Date(bis)) + ' Uhr ist vorbei. Antippen und „Ankunft melden“.' })

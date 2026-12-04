@@ -51,6 +51,11 @@
             android:name=".ErinnerungEmpfaenger"
             android:exported="false" />
 
+        <!-- Teilen-Menü: meldet, ob ein Ziel gewählt wurde (Erinnerung an die Sicherung) -->
+        <receiver
+            android:name=".TeilenEmpfaenger"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

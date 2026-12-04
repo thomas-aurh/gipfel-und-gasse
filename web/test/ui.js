@@ -1384,6 +1384,15 @@ function pruef(name, bed, info) {
     await page.evaluate(() => { const z = JSON.parse(localStorage.getItem('gug.sicherungZuletzt')); return z.bestand.touren > 0; }), await page.textContent('#sicherungStand'));
   await zuSeite(page, 'ich');
   pruef('Sicherung: Hinweis nach dem Speichern weg', await page.isHidden('#sicherungMahnung'));
+  // eine Tour nach der Sicherung geändert (Name) ⇒ unter „Sicherung“ „geändert: 1 Tour“; zurückgeändert ⇒ wieder nichts Neues
+  const tourMerk = await page.evaluate(() => localStorage.getItem('gug.touren'));
+  await page.evaluate(() => { const l = JSON.parse(localStorage.getItem('gug.touren')); l[0].name += ' (umbenannt)'; localStorage.setItem('gug.touren', JSON.stringify(l)); });
+  await zuSeite(page, 'daten');
+  pruef('Sicherung: geänderte Tour zählt', (await page.textContent('#sicherungStand')).includes('(heute); seitdem geändert: 1 Tour.'), await page.textContent('#sicherungStand'));
+  await page.evaluate(m => localStorage.setItem('gug.touren', m), tourMerk);
+  await zuSeite(page, 'ich'); await zuSeite(page, 'daten');
+  pruef('Sicherung: zurückgeändert wieder nichts Neues', (await page.textContent('#sicherungStand')).includes('(heute); seitdem nichts Neues'), await page.textContent('#sicherungStand'));
+  await zuSeite(page, 'ich');
   // alte Sicherung mit weniger Touren ⇒ Hinweis mit „seitdem neu“; „Später“ blendet ihn aus
   const sichMerk = await page.evaluate(() => localStorage.getItem('gug.sicherungZuletzt'));
   await page.evaluate(() => { const z = JSON.parse(localStorage.getItem('gug.sicherungZuletzt')); z.zeit = new Date(Date.now() - 30 * 864e5).toISOString(); z.bestand.touren = 0; localStorage.setItem('gug.sicherungZuletzt', JSON.stringify(z)); });
@@ -1841,7 +1850,7 @@ function pruef(name, bed, info) {
           if (window.__routeLangsam) await new Promise(r => setTimeout(r, 400));
           return { pts: [[47.76, 11.385], [47.765, 11.39], [47.77, 11.4]], laenge: 1830, umgeplant: window.__routeFassung || 1 };
         },
-        addListener: (n, f) => { if (n === 'position') hoerer = f; }
+        addListener: (n, f) => { if (n === 'position') hoerer = f; if (n === 'geteilt') window.__navi.geteilt = f; }
       }
     });
   }));
@@ -2096,12 +2105,22 @@ function pruef(name, bed, info) {
   // Sicherung in der App: genau ein Teilen-Fenster mit einer JSON-Datei
   await zuSeite(pa2, 'daten');
   const vorTeilen = (await pa2.evaluate(() => window.__navi.aufrufe)).filter(x => x[0] === 'teilen').length;
+  await pa2.evaluate(() => localStorage.removeItem('gug.sicherungZuletzt'));
   await pa2.click('#bSichern');
   await pa2.waitForFunction(n => window.__navi.aufrufe.filter(x => x[0] === 'teilen').length > n, vorTeilen, { timeout: 5000 }).catch(() => {});
   const teilenS = (await pa2.evaluate(() => window.__navi.aufrufe)).filter(x => x[0] === 'teilen');
   const stuecke = (await pa2.evaluate(() => window.__navi.aufrufe)).filter(x => x[0] === 'dateiStueck');
   pruef('App: Sicherung als eine ZIP-Datei über das Teilen-Menü', teilenS.length === vorTeilen + 1 && teilenS[teilenS.length - 1][1].name.endsWith('.zip') && teilenS[teilenS.length - 1][1].entwurf &&
     stuecke.length >= 1 && stuecke[0][1].erstes && stuecke[0][1].pk && stuecke.every(x => x[1].name === teilenS[teilenS.length - 1][1].name), [teilenS.slice(-1), stuecke]);
+  // gemerkt erst, wenn im Teilen-Menü ein Ziel gewählt wurde (Ereignis „geteilt“ vom TeilenEmpfaenger); Abbrechen meldet nichts
+  const sichName = teilenS[teilenS.length - 1][1].name;
+  pruef('App: Sicherung ohne gewähltes Ziel nicht gemerkt', await pa2.evaluate(() => localStorage.getItem('gug.sicherungZuletzt')) === null &&
+    (await pa2.textContent('#sicherungStand')).startsWith('Noch nie gesichert'), await pa2.textContent('#sicherungStand'));
+  await pa2.evaluate(n => window.__navi.geteilt && window.__navi.geteilt({ name: 'andere-datei.gpx', ziel: 'com.google.android.gm' }), sichName);
+  pruef('App: Teilen einer anderen Datei merkt die Sicherung nicht', await pa2.evaluate(() => localStorage.getItem('gug.sicherungZuletzt')) === null);
+  await pa2.evaluate(n => window.__navi.geteilt({ name: n, ziel: 'com.google.android.apps.docs' }), sichName);
+  pruef('App: nach gewähltem Ziel gemerkt, Stand „heute“', await pa2.evaluate(() => !!localStorage.getItem('gug.sicherungZuletzt')) &&
+    (await pa2.textContent('#sicherungStand')).includes('(heute); seitdem nichts Neues'), await pa2.textContent('#sicherungStand'));
   pruef('App: Hinweis zu Touren passt zur App', (await pa2.textContent('#tourenHinweis')).includes('in der App'));
   // Tagebuch in der App: mit der Kamera aufgenommene Fotos gehen zusätzlich als Original in die Galerie, Galerie-Fotos nicht
   await zuSeite(pa2, 'tagebuch');
