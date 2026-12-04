@@ -6,8 +6,9 @@ Gepflegt beim Session-Abschluss (Skill `projekt-abschluss`).
 ## Offen
 
 - **Erinnerung an die Sicherung (04.12.):** Einheitstests und Klicktest, Hinweis am Telefon als Bild angesehen. Nicht
-  geprüft am Pixel: In der App gilt die Sicherung als gemacht, sobald das Teilen-Menü aufgeht, auch wenn man es abbricht
-  (die Seite erfährt das nicht). Geänderte Touren zählen nicht als neu.
+  geprüft am Pixel. Seit PR #149: in der App gemerkt erst, wenn im Teilen-Menü ein Ziel gewählt wurde (TeilenEmpfaenger,
+  im Klicktest nachgebildet; ob Android das Ereignis auf dem Pixel schickt, auch wenn die App dabei in den Hintergrund geht,
+  ist ungeprüft); geänderte Touren zählen über eine Prüfzahl je Tour, geänderte Tagebuch-Einträge nicht.
 - **Prüfrunde am Pixel (04.12.):** [`docs/pruefrunde.md`](docs/pruefrunde.md) fasst die Punkte unten, die sich mit einer
   Runde von 3 bis 4 km klären lassen, zu 25 Fragen zusammen. Rückmeldung je Nummer, danach hier nachziehen.
 - **Übergabe mit Zenithora (01.12., PR #134):** Reise und Merkliste aus Zenithora herein, „✦ An Zenithora“ und „↩ An
