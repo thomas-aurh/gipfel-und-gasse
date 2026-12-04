@@ -60,6 +60,7 @@ import org.json.JSONObject;
 public class NaviPlugin extends Plugin {
 
     private Runnable beiNeuem;
+    private TeilenEmpfaenger.Hoerer teilenHoerer;
     // eine unterbrochene Navigation setzt die App beim Öffnen nur fort, wenn die Unterbrechung so kurz zurückliegt
     private static final long UNTERBROCHEN_HOECHSTENS = 3 * 3600000L;
 
@@ -68,12 +69,13 @@ public class NaviPlugin extends Plugin {
         beiNeuem = () -> getBridge().executeOnMainThread(() -> notifyListeners("position", stand()));
         NaviService.Z.beiNeuem = beiNeuem;
         // Teilen-Menü: ein Ziel gewählt (nicht abgebrochen) → Ereignis „geteilt“ mit dem Dateinamen
-        TeilenEmpfaenger.hoerer = (name, ziel) -> getBridge().executeOnMainThread(() -> {
+        teilenHoerer = (name, ziel) -> getBridge().executeOnMainThread(() -> {
             JSObject o = new JSObject();
             o.put("name", name);
             o.put("ziel", ziel);
             notifyListeners("geteilt", o, true);
         });
+        TeilenEmpfaenger.hoerer = teilenHoerer;
     }
 
     @PluginMethod
@@ -505,6 +507,7 @@ public class NaviPlugin extends Plugin {
         if (sprache != null) { sprache.shutdown(); sprache = null; }
         // der Dienst läuft weiter, wenn die Activity geht: er darf sie samt WebView nicht über den Rückruf festhalten
         if (NaviService.Z.beiNeuem == beiNeuem) NaviService.Z.beiNeuem = null;
+        if (TeilenEmpfaenger.hoerer == teilenHoerer) TeilenEmpfaenger.hoerer = null;
         super.handleOnDestroy();
     }
 

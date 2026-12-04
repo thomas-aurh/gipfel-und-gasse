@@ -13,7 +13,7 @@ import android.os.Build;
  */
 public class TeilenEmpfaenger extends BroadcastReceiver {
     interface Hoerer { void gewaehlt(String name, String ziel); }
-    /** gesetzt von NaviPlugin.load(), solange die Oberfläche läuft */
+    /** gesetzt von NaviPlugin.load(), abgeräumt in NaviPlugin.handleOnDestroy (hält sonst Bridge und WebView fest) */
     static volatile Hoerer hoerer;
 
     @Override

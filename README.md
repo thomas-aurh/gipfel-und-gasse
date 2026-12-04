@@ -117,7 +117,8 @@ letzten Sicherung etwas dazugekommen (Touren, Tagebuch-Einträge, Fotos, Reisezi
 Tage zurück, oder wurde noch nie gesichert, erinnert ein Hinweis unter *Ich* daran („💾 Jetzt sichern“ oder „Später“ für
 7 Tage). Geänderte Touren zählen mit („seitdem geändert: 1 Tour“; erkannt über eine Prüfzahl je Tour, die mit der
 Sicherung gemerkt wird), geänderte Tagebuch-Einträge nicht. In der App gilt eine Sicherung erst als gemacht, wenn im
-Teilen-Menü ein Ziel gewählt wurde (Abbrechen zählt nicht); ob das Ziel die Datei danach auch speichert, sieht die App nicht.
+Teilen-Menü ein Ziel gewählt wurde (Abbrechen zählt nicht; am Pixel noch nicht geprüft); ob das Ziel die Datei danach auch
+speichert, sieht die App nicht.
 
 **Speicher für Touren:** Touren samt aufgezeichneter Spur liegen im `localStorage`. Angenommen sind 5 Mio. Zeichen je
 Adresse (so bei Chrome; Firefox und Safari nicht gemessen); auf GitHub Pages teilen sich alle Seiten unter
