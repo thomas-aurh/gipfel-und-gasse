@@ -4,6 +4,7 @@ import android.Manifest;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
+import android.app.PendingIntent;
 import android.content.Intent;
 import android.location.Location;
 import android.net.Uri;
@@ -59,6 +60,7 @@ import org.json.JSONObject;
 public class NaviPlugin extends Plugin {
 
     private Runnable beiNeuem;
+    private TeilenEmpfaenger.Hoerer teilenHoerer;
     // eine unterbrochene Navigation setzt die App beim Öffnen nur fort, wenn die Unterbrechung so kurz zurückliegt
     private static final long UNTERBROCHEN_HOECHSTENS = 3 * 3600000L;
 
@@ -66,6 +68,14 @@ public class NaviPlugin extends Plugin {
     public void load() {
         beiNeuem = () -> getBridge().executeOnMainThread(() -> notifyListeners("position", stand()));
         NaviService.Z.beiNeuem = beiNeuem;
+        // Teilen-Menü: ein Ziel gewählt (nicht abgebrochen) → Ereignis „geteilt“ mit dem Dateinamen
+        teilenHoerer = (name, ziel) -> getBridge().executeOnMainThread(() -> {
+            JSObject o = new JSObject();
+            o.put("name", name);
+            o.put("ziel", ziel);
+            notifyListeners("geteilt", o, true);
+        });
+        TeilenEmpfaenger.hoerer = teilenHoerer;
     }
 
     @PluginMethod
@@ -371,7 +381,11 @@ public class NaviPlugin extends Plugin {
             Intent senden = new Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri)
                 .putExtra(Intent.EXTRA_SUBJECT, name).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             if ((daten != null || entwurf) && !text.isEmpty()) senden.putExtra(Intent.EXTRA_TEXT, text);
-            Intent wahl = Intent.createChooser(senden, "Weitergeben an …");
+            // Rückmeldung, wenn ein Ziel gewählt wird (TeilenEmpfaenger); Android trägt das Ziel ein, darum veränderlich
+            Intent rueck = new Intent(getContext(), TeilenEmpfaenger.class).putExtra("name", name);
+            PendingIntent gewaehlt = PendingIntent.getBroadcast(getContext(), name.hashCode(), rueck,
+                PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0));
+            Intent wahl = Intent.createChooser(senden, "Weitergeben an …", gewaehlt.getIntentSender());
             wahl.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             getContext().startActivity(wahl);
             call.resolve();
@@ -493,6 +507,7 @@ public class NaviPlugin extends Plugin {
         if (sprache != null) { sprache.shutdown(); sprache = null; }
         // der Dienst läuft weiter, wenn die Activity geht: er darf sie samt WebView nicht über den Rückruf festhalten
         if (NaviService.Z.beiNeuem == beiNeuem) NaviService.Z.beiNeuem = null;
+        if (TeilenEmpfaenger.hoerer == teilenHoerer) TeilenEmpfaenger.hoerer = null;
         super.handleOnDestroy();
     }
 

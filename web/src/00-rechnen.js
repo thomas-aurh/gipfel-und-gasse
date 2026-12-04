@@ -1712,19 +1712,34 @@ var R = (function () {
 
   // ---------- Erinnerung an die Sicherung ----------
   // Bestand zählen: d = { touren: [...], tagebuch: { reisen, eintraege }, ziele: { ziele }, gipfel: { … } }
+  // stempel: je Tour (nach id) eine Prüfzahl ihres Inhalts, damit eine seit der Sicherung geänderte Tour auffällt
   function sicherungBestand(d) {
     const e = (d && d.tagebuch && Array.isArray(d.tagebuch.eintraege)) ? d.tagebuch.eintraege : [];
-    return { touren: Array.isArray(d && d.touren) ? d.touren.length : 0, eintraege: e.length,
+    const touren = Array.isArray(d && d.touren) ? d.touren : [], stempel = {};
+    for (const t of touren) if (t && t.id != null) stempel[t.id] = textStempel(JSON.stringify(t));
+    return { touren: touren.length, eintraege: e.length,
       fotos: e.reduce((n, x) => n + (Array.isArray(x && x.fotos) ? x.fotos.length : 0), 0),
       ziele: d && d.ziele && Array.isArray(d.ziele.ziele) ? d.ziele.ziele.length : 0,
-      gipfel: d && d.gipfel && typeof d.gipfel === 'object' ? Object.keys(d.gipfel).length : 0 };
+      gipfel: d && d.gipfel && typeof d.gipfel === 'object' ? Object.keys(d.gipfel).length : 0, stempel };
+  }
+  // FNV-1a über die Zeichen (32 Bit, als Text zur Basis 36): schnell, für „hat sich geändert“ genau genug
+  function textStempel(s) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+    return (h >>> 0).toString(36);
+  }
+  // Touren, die es bei der Sicherung schon gab und deren Inhalt seitdem anders ist (ohne Stempel in der alten: keine)
+  function geaenderteTouren(bestand, alt) {
+    const a = alt && alt.stempel, b = bestand && bestand.stempel;
+    if (!a || !b) return 0;
+    return Object.keys(b).filter(id => Object.prototype.hasOwnProperty.call(a, id) && a[id] !== b[id]).length;
   }
   const BESTAND_NAMEN = { touren: ['Tour', 'Touren'], eintraege: ['Tagebuch-Eintrag', 'Tagebuch-Einträge'], fotos: ['Foto', 'Fotos'], ziele: ['Reiseziel', 'Reiseziele'], gipfel: ['Gipfel', 'Gipfel'] };
   const bestandText = b => Object.keys(BESTAND_NAMEN).filter(k => b[k] > 0).map(k => b[k] + ' ' + BESTAND_NAMEN[k][b[k] === 1 ? 0 : 1]).join(', ');
   // Stand der letzten Sicherung (letzte = { zeit: ISO, bestand } oder null) gegen den jetzigen Bestand.
   // → { text (immer, für die Seite „Sicherung“), faellig (Hinweis unter „Ich“), neu (Zahlen seit der letzten) }
   // Fällig: noch nie gesichert und etwas da, oder Neues seit der letzten und die liegt mindestens 14 Tage zurück.
-  // Geänderte Touren oder Einträge zählen nicht (nur neue), gelöschte nicht gegen neue.
+  // Geänderte Touren zählen mit (über den Stempel), geänderte Tagebuch-Einträge nicht; gelöschte nicht gegen neue.
   const SICHERUNG_TAGE = 14;
   function sicherungHinweis(bestand, letzte, heute) {
     const alle = Object.keys(BESTAND_NAMEN).reduce((n, k) => n + (bestand[k] || 0), 0);
@@ -1734,11 +1749,15 @@ var R = (function () {
     }
     const alt = letzte.bestand || {}, neu = {};
     for (const k of Object.keys(BESTAND_NAMEN)) neu[k] = Math.max(0, (bestand[k] || 0) - (alt[k] || 0));
-    const zahl = Object.keys(neu).reduce((n, k) => n + neu[k], 0);
+    neu.geaendert = geaenderteTouren(bestand, alt);
+    const zahlNeu = Object.keys(BESTAND_NAMEN).reduce((n, k) => n + neu[k], 0), zahl = zahlNeu + neu.geaendert;
     const z = new Date(letzte.zeit), h = heute || new Date();
     const tage = Math.max(0, Math.round((new Date(h.getFullYear(), h.getMonth(), h.getDate()) - new Date(z.getFullYear(), z.getMonth(), z.getDate())) / 864e5));
     const wann = 'Letzte Sicherung am ' + z.getDate() + '.' + (z.getMonth() + 1) + '.' + z.getFullYear() + (tage === 0 ? ' (heute)' : tage === 1 ? ' (gestern)' : ' (vor ' + tage + ' Tagen)');
-    return { text: wann + (zahl ? '; seitdem neu: ' + bestandText(neu) + '.' : '; seitdem nichts Neues.'), faellig: zahl > 0 && tage >= SICHERUNG_TAGE, neu };
+    const teile = [];
+    if (zahlNeu) teile.push('neu: ' + bestandText(neu));
+    if (neu.geaendert) teile.push('geändert: ' + neu.geaendert + (neu.geaendert === 1 ? ' Tour' : ' Touren'));
+    return { text: wann + (zahl ? '; seitdem ' + teile.join('; ') + '.' : '; seitdem nichts Neues.'), faellig: zahl > 0 && tage >= SICHERUNG_TAGE, neu };
   }
 
   // ---------- Füllstand des Browser-Speichers ----------
