@@ -11,6 +11,8 @@ mkdir -p "$T/seg" "$T/klassen"
 # Routendaten unter den Namen, die BRouter erwartet (wie der Verweis-Ordner der App)
 for f in "$AUS"/routing-*.rd5; do
   k=$(basename "$f" | sed -E 's/^routing-([ew])([0-9]+)-([ns])([0-9]+)-.*\.rd5$/\1\2_\3\4/' | tr 'ewns' 'EWNS')
+  # dieselbe 5°-Kachel aus zwei Regionen (Oberbayern und Allgäu bringen beide E10_N45 mit): die erste genügt
+  if [ -e "$T/seg/$k.rd5" ]; then echo "$k schon da, $(basename "$f") übersprungen"; continue; fi
   ln -s "$(cd "$(dirname "$f")" && pwd)/$(basename "$f")" "$T/seg/$k.rd5"
 done
 ls -la "$T/seg"
