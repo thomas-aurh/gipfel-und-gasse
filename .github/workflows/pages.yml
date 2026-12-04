@@ -26,8 +26,8 @@ jobs:
   bauen:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Abhängigkeiten (Offline-Bündel)
@@ -39,7 +39,7 @@ jobs:
           mkdir -p _site
           cp web/dist/Gipfel-und-Gasse.html _site/index.html
           touch _site/.nojekyll
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
 
@@ -51,4 +51,4 @@ jobs:
       url: ${{ steps.seite.outputs.page_url }}
     steps:
       - id: seite
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
