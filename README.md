@@ -13,7 +13,7 @@ kann navigieren und aufzeichnen bei gesperrtem Bildschirm und Offline-Kartenpake
 am PC „Sicherung speichern“ (Menü › Sicherung), die Datei aufs Handy schicken, dort „Sicherung laden“.
 Wer mag, legt die Seite auf den Startbildschirm (Chrome/Edge: „Installieren“ bzw. „Zum Startbildschirm hinzufügen“;
 Safari: Teilen › „Zum Home-Bildschirm“): Sie öffnet dann wie eine App im eigenen Fenster und startet auch ohne Netz
-(Touren, Tagebuch und Sicherung sind da; Karte, Routing und Suche brauchen weiter Netz). Mit Netz kommt immer die neueste
+(Touren, Tagebuch und Sicherung sind da; Karte, Routing und Suche brauchen weiter Netz). Mit Netz kommt beim Öffnen die neueste
 Fassung. Manifest und Service Worker liegen in `web/pwa/` und kommen nur auf GitHub Pages dazu.
 
 ## Android-App installieren
