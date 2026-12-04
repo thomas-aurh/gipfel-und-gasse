@@ -49,7 +49,9 @@ sh build.sh
 
 Klicktest `node test/ui.js` (auch in GitHub Actions, Job `klicktest`): braucht `npx playwright install chromium-headless-shell` und für
 den Teil mit den Offline-Karten `python3` mit `pmtiles mapbox-vector-tile pillow` (`test/testkarten.py`); ohne sie
-bricht er dort ab, alles davor ist gelaufen. Fallen beim Schreiben neuer Schritte:
+überspringt er lokal diesen Teil und meldet das am Ende („⚠ Nicht vollständig, übersprungen: …“), alles andere läuft (am
+PC ohne Python am 04.12.: 513 bestanden). Er versucht `python3`, `python` und `py -3`; in GitHub Actions (`CI` gesetzt)
+bleibt der Teil Pflicht und ein Fehler bricht ab. Fallen beim Schreiben neuer Schritte:
 - Marker und Fenster von Leaflet per `page.evaluate(() => element.click())` auslösen, nicht mit `page.click`: die Karte
   bewegt sich nach dem Einpassen noch, Playwright wartet dann auf „stabil“ bis zur Zeitüberschreitung.
 - Nach einer Änderung auf das Ergebnis warten (`waitForFunction`), nicht sofort lesen.
@@ -70,7 +72,7 @@ bricht er dort ab, alles davor ist gelaufen. Fallen beim Schreiben neuer Schritt
 - Neue Blöcke im Klicktest mit eigenen Variablennamen (Präfix je Block): alles läuft in einer Funktion, ein doppeltes
   `const` (07.11.: `po`) ist ein SyntaxError, und der ganze Test startet nicht.
 - In der Cloud brechen die App-Schritte („App: Hinweis für gesperrten Bildschirm“ und folgende) ab, wenn das
-  Offline-Bündel oder die Python-Pakete fehlen: erst `npm ci` im Hauptordner und `pip install mapbox-vector-tile==2.2.0
+  Offline-Bündel fehlt (fehlen nur die Python-Pakete, wird der Teil mit den Offline-Karten übersprungen): erst `npm ci` im Hauptordner und `pip install mapbox-vector-tile==2.2.0
   pmtiles==3.8.1 pillow==12.3.0` (wie `app.yml`), dann läuft der ganze Klicktest auch dort grün (15.11. gemessen).
 - Nach jeder Änderung, auch einer Umbenennung per `sed`, vor dem Push noch einmal `sh pruefen.sh` und den Klicktest:
   15.11. nach dem letzten Lauf umbenannt, der neue Name war im selben Test schon vergeben, Job `klicktest` rot.
