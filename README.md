@@ -11,6 +11,10 @@ Reiseziele, GPX, Karte drucken. Als **Web-App** (eine HTML-Datei) und als
 Planen, Touren, Etappen, Reisetagebuch, Reiseziele, Gipfelbuch, Wetter und Drucken gehen hier genauso. Nur die Android-App
 kann navigieren und aufzeichnen bei gesperrtem Bildschirm und Offline-Kartenpakete. Die Daten liegen je Browser bzw. App:
 am PC „Sicherung speichern“ (Menü › Sicherung), die Datei aufs Handy schicken, dort „Sicherung laden“.
+Wer mag, legt die Seite auf den Startbildschirm (Chrome/Edge: „Installieren“ bzw. „Zum Startbildschirm hinzufügen“;
+Safari: Teilen › „Zum Home-Bildschirm“): Sie öffnet dann wie eine App im eigenen Fenster und startet auch ohne Netz
+(Touren, Tagebuch und Sicherung sind da; Karte, Routing und Suche brauchen weiter Netz). Mit Netz kommt immer die neueste
+Fassung. Manifest und Service Worker liegen in `web/pwa/` und kommen nur auf GitHub Pages dazu.
 
 ## Android-App installieren
 

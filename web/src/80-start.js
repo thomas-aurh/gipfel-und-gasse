@@ -295,3 +295,12 @@ $('ladeZeichen').querySelector('.lade-logo').innerHTML = $('logo').innerHTML.rep
 if (window.innerWidth <= 760 && !S.wps.length && !S.fest) reiter('karte');
 // ein Ort-Link nach dem Entwurf: der Entwurf bleibt, die Karte zeigt den Ort
 if (!R.linkLesen(location.hash) && !ausOrtLink()) ausUebergabe();
+// Installierbar als Web-App (Startbildschirm, ohne Netz startbar): nur auf der veröffentlichten Seite (https, GitHub
+// Pages legt web/pwa/ daneben), nicht in der Android-App und nicht als heruntergeladene Datei (file:).
+function webAppAnmelden() {
+  if (NATIV || location.protocol !== 'https:' || !('serviceWorker' in navigator)) return false;
+  const l = document.createElement('link'); l.rel = 'manifest'; l.href = 'manifest.webmanifest'; document.head.appendChild(l);
+  navigator.serviceWorker.register('sw.js').catch(() => { /* ohne Service Worker bleibt die Seite wie bisher */ });
+  return true;
+}
+webAppAnmelden();
