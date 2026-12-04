@@ -1,7 +1,12 @@
 // Meine Touren: speichern, öffnen, GPX hinein und hinaus, Link teilen
 function tourenLesen() { return SPEICHER.lesen('touren', []); }
+// Dauerhafter Speicher (nur im Browser, siehe speicherSchuetzen): oben, weil tourenSchreiben sie liest
+let speicherGeschuetzt = null, speicherGefragt = false;
 function tourenSchreiben(liste) {
+  // gefragt wird nur, wenn eine Tour dazukommt (nicht beim Löschen, Umsortieren oder Umbenennen)
+  const dazu = !NATIV && !speicherGefragt && speicherGeschuetzt !== true && liste.length > tourenLesen().length;
   if (!SPEICHER.schreiben('touren', liste)) { melde('Speichern ging nicht: Der Browser-Speicher ist voll oder gesperrt.', 6); return false; }
+  if (dazu) speicherSchuetzen();
   return true;
 }
 
@@ -650,7 +655,36 @@ function sicherungHinweisZeigen() {
   box.hidden = !h.faellig || Date.now() - spaeter < 7 * 864e5;
   box.querySelector('span').textContent = '💾 ' + h.text + ' Fotos und Tagebuch gehen verloren, wenn das Gerät verloren geht oder ' + (NATIV ? 'die App gelöscht wird.' : 'die Website-Daten gelöscht werden.');
 }
-$('bMahnungSichern').onclick = () => $('bSichern').click();
+
+// Füllstand des Browser-Speichers: Touren liegen im localStorage (etwa 5 MB je Adresse). Ist er voll, scheitert das
+// Speichern einer Tour oder Aufzeichnung; darum ab 70 % ein Hinweis unter „Ich“, der nicht wegzuklicken ist.
+function speicherZeichen() {
+  let n = 0;
+  try {
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i) || ''; n += k.length + (localStorage.getItem(k) || '').length; }
+  } catch (e) { /* ohne Speicher: 0 */ }
+  return n;
+}
+// Im Browser: darf er Touren und Fotos löschen, wenn das Gerät knapp an Platz ist? (In der App liegen sie bei der App.)
+// persisted() fragt nie nach; persist() kann in Firefox eine Rückfrage zeigen, darum erst, wenn eine Tour dazukommt.
+if (!NATIV && navigator.storage && navigator.storage.persisted) navigator.storage.persisted().then(p => { speicherGeschuetzt = p; }).catch(() => {});
+function speicherSchuetzen() {
+  if (NATIV || speicherGefragt || speicherGeschuetzt === true || !navigator.storage || !navigator.storage.persist) return;
+  speicherGefragt = true;   // höchstens einmal je Seitenaufruf (ob Firefox eine Ablehnung behält, ist ungeprüft)
+  navigator.storage.persist().then(p => { speicherGeschuetzt = p; }).catch(() => { speicherGeschuetzt = false; });
+}
+function speicherZeigen() {
+  const s = R.speicherStand(speicherZeichen());
+  $('speicherStand').textContent = s.text + (speicherGeschuetzt === true ? ' Vom Browser vor dem Aufräumen geschützt.'
+    : speicherGeschuetzt === false ? ' Der Browser darf die Daten löschen, wenn das Gerät knapp an Platz ist: Sicherung speichern.' : '');
+  const box = $('speicherMahnung');
+  box.hidden = !s.warnen;
+  box.querySelector('span').textContent = '⚠️ Der Speicher für Touren ist zu ' + s.prozent + ' % voll. Ist er voll, lässt sich keine Tour und ' +
+    'keine Aufzeichnung mehr speichern. Erst „Sicherung speichern“, dann nicht mehr gebrauchte Touren löschen.';
+  return s;
+}
+
+$('bMahnungSichern').onclick = $('bSpeicherSichern').onclick = () => $('bSichern').click();
 $('bMahnungSpaeter').onclick = () => { SPEICHER.schreiben('sicherungSpaeter', Date.now()); sicherungHinweisZeigen(); };
 
 // ZIP (seit 04.11.): sicherung.json, Fotos als Dateien; ältere Sicherungen sind ein JSON mit Fotos als Daten-Adressen

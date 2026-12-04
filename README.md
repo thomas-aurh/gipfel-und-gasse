@@ -117,6 +117,14 @@ letzten Sicherung etwas dazugekommen (Touren, Tagebuch-Einträge, Fotos, Reisezi
 Tage zurück, oder wurde noch nie gesichert, erinnert ein Hinweis unter *Ich* daran („💾 Jetzt sichern“ oder „Später“ für
 7 Tage). Geänderte Touren zählen nicht als neu, nur hinzugekommene.
 
+**Speicher für Touren:** Touren samt aufgezeichneter Spur liegen im `localStorage`. Angenommen sind 5 Mio. Zeichen je
+Adresse (so bei Chrome; Firefox und Safari nicht gemessen); auf GitHub Pages teilen sich alle Seiten unter
+`thomas-aurh.github.io` diese Grenze. Unter Menü › Sicherung steht, wie viel belegt ist; ab 70 % erscheint unter *Ich*
+ein Hinweis, der nicht wegzuklicken ist: Ist der Speicher voll, lässt sich keine Tour und keine Aufzeichnung mehr
+speichern. Im Browser bittet die Seite, sobald eine Tour dazukommt, höchstens einmal je Seitenaufruf darum, die Daten
+dauerhaft zu behalten (`navigator.storage.persist`, Firefox kann dabei nachfragen); ohne diese Zusage darf der Browser
+Touren und Fotos löschen, wenn das Gerät knapp an Platz ist, und unter Sicherung steht das dazu.
+
 **Ladeanzeige:** Dauert eine Anfrage an einen Dienst (Route, Suche, Orte, Wetter, Wanderwege) länger als einen Moment,
 erscheint oben über der Karte das Logo, in dem ein kleiner Wanderer den Weg zum Gipfel hinauf- und wieder hinuntergeht.
 
