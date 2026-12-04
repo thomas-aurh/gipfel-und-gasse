@@ -631,9 +631,27 @@ async function sicherungSpeichern() {
   const json = JSON.stringify({ app: 'gipfel-und-gasse', version: 2, erstellt: new Date().toISOString(), touren: liste, ordner: ordnerGespeichert(), ordnerFarben: ordnerFarben(), tagebuch: tb.tagebuch, fotoDateien, reiseziele: ziele, gipfelbuch: gipfelbuchLesen() });
   dateien.unshift({ name: 'sicherung.json', daten: new TextEncoder().encode(json) });
   await blobAusgeben('gipfel-und-gasse-sicherung-' + tag + '.zip', new Blob(R.zipTeile(dateien), { type: 'application/zip' }), 'application/zip');
+  // gemerkt für die Erinnerung (in der App auch dann, wenn das Teilen-Menü abgebrochen wird: das sieht die Seite nicht)
+  SPEICHER.schreiben('sicherungZuletzt', { zeit: new Date().toISOString(), bestand: sicherungBestandJetzt() });
+  sicherungHinweisZeigen();
   // nicht still: ein Foto, das sich nicht lesen ließ, fehlt in dieser Sicherung
   if (tb.fehlen) melde('Achtung: ' + tb.fehlen + (tb.fehlen === 1 ? ' Foto ließ' : ' Fotos ließen') + ' sich nicht lesen und fehlen in der Sicherung.', 8);
 }
+
+// Erinnerung an die Sicherung: Stand unter „Sicherung“, Hinweis unter „Ich“ (bis zu 7 Tage wegzuklicken)
+function sicherungBestandJetzt() {
+  return R.sicherungBestand({ touren: tourenLesen(), tagebuch: tagebuchLesen(), ziele: zieleLesenSp(), gipfel: gipfelbuchLesen().gipfel });
+}
+function sicherungHinweisZeigen() {
+  const h = R.sicherungHinweis(sicherungBestandJetzt(), SPEICHER.lesen('sicherungZuletzt', null));
+  $('sicherungStand').textContent = h.text;
+  const spaeter = SPEICHER.lesen('sicherungSpaeter', 0) || 0;
+  const box = $('sicherungMahnung');
+  box.hidden = !h.faellig || Date.now() - spaeter < 7 * 864e5;
+  box.querySelector('span').textContent = '💾 ' + h.text + ' Fotos und Tagebuch gehen verloren, wenn das Gerät verloren geht oder ' + (NATIV ? 'die App gelöscht wird.' : 'die Website-Daten gelöscht werden.');
+}
+$('bMahnungSichern').onclick = () => $('bSichern').click();
+$('bMahnungSpaeter').onclick = () => { SPEICHER.schreiben('sicherungSpaeter', Date.now()); sicherungHinweisZeigen(); };
 
 // ZIP (seit 04.11.): sicherung.json, Fotos als Dateien; ältere Sicherungen sind ein JSON mit Fotos als Daten-Adressen
 function sicherungAusZip(bytes) {

@@ -112,7 +112,10 @@ Galerie unter Bilder › Gipfel und Gasse) und kommen mit in die Sicherung.
 Reiseziele, Gipfelbuch) und je Foto eine Bilddatei unter `fotos/`, die sich auch am PC öffnen lässt. Die App schreibt die
 Datei in Stücken zu 3 MB und gibt sie dann über das Teilen-Menü weiter (Drive, Mail …), so wird auch eine Sicherung mit
 vielen Fotos nicht zu groß für den Speicher. „📥 Sicherung laden“ nimmt die ZIP-Datei und ältere Sicherungen (ein JSON mit
-den Fotos als Text) und ergänzt, was fehlt.
+den Fotos als Text) und ergänzt, was fehlt. Unter den Knöpfen steht, wann zuletzt gesichert wurde und was seitdem neu ist. Ist seit der
+letzten Sicherung etwas dazugekommen (Touren, Tagebuch-Einträge, Fotos, Reiseziele, Gipfel) und liegt sie mindestens 14
+Tage zurück, oder wurde noch nie gesichert, erinnert ein Hinweis unter *Ich* daran („💾 Jetzt sichern“ oder „Später“ für
+7 Tage). Geänderte Touren zählen nicht als neu, nur hinzugekommene.
 
 **Ladeanzeige:** Dauert eine Anfrage an einen Dienst (Route, Suche, Orte, Wetter, Wanderwege) länger als einen Moment,
 erscheint oben über der Karte das Logo, in dem ein kleiner Wanderer den Weg zum Gipfel hinauf- und wieder hinuntergeht.

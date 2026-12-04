@@ -1352,10 +1352,31 @@ function pruef(name, bed, info) {
   pruef('Reiseziel: Wetter dort', (await page.inputValue('#wetterOrt')) === 'ort' && (await page.textContent('#wetter')).includes('Testgipfel'), await page.textContent('#wetter'));
   await page.selectOption('#wetterOrt', 'start');
   // Sicherung: alle Touren samt Planung in einer Datei; eine verlorene Tour kommt beim Laden zurück
+  // Erinnerung an die Sicherung: noch nie gesichert ⇒ Hinweis unter „Ich“, Stand unter „Sicherung“
   await zuSeite(page, 'daten');
+  pruef('Sicherung: Stand auf der Seite „Sicherung“', (await page.textContent('#sicherungStand')).startsWith('Noch nie gesichert'), await page.textContent('#sicherungStand'));
+  await zuSeite(page, 'ich');
+  pruef('Sicherung: Hinweis unter „Ich“, solange nie gesichert', await page.isVisible('#sicherungMahnung') && (await page.textContent('#sicherungMahnung')).includes('Noch nie gesichert') &&
+    (await page.textContent('#sicherungMahnung')).includes('Touren'), await page.textContent('#sicherungMahnung'));
   const alleTouren = () => page.$$eval('#tourliste li[data-tour], #gangliste li[data-tour]', l => l.length);
-  const [sich] = await Promise.all([page.waitForEvent('download'), page.click('#bSichern')]);
+  // „💾 Jetzt sichern“ im Hinweis speichert gleich (wie der Knopf auf der Seite „Sicherung“)
+  const [sich] = await Promise.all([page.waitForEvent('download'), page.click('#bMahnungSichern')]);
+  await zuSeite(page, 'daten');
   const sichPfad = path.join(OUT, 'sicherung.zip');
+  pruef('Sicherung: nach dem Speichern „heute“, nichts Neues, Hinweis weg', (await page.textContent('#sicherungStand')).includes('(heute); seitdem nichts Neues') &&
+    await page.evaluate(() => { const z = JSON.parse(localStorage.getItem('gug.sicherungZuletzt')); return z.bestand.touren > 0; }), await page.textContent('#sicherungStand'));
+  await zuSeite(page, 'ich');
+  pruef('Sicherung: Hinweis nach dem Speichern weg', await page.isHidden('#sicherungMahnung'));
+  // alte Sicherung mit weniger Touren ⇒ Hinweis mit „seitdem neu“; „Später“ blendet ihn aus
+  const sichMerk = await page.evaluate(() => localStorage.getItem('gug.sicherungZuletzt'));
+  await page.evaluate(() => { const z = JSON.parse(localStorage.getItem('gug.sicherungZuletzt')); z.zeit = new Date(Date.now() - 30 * 864e5).toISOString(); z.bestand.touren = 0; localStorage.setItem('gug.sicherungZuletzt', JSON.stringify(z)); });
+  await zuSeite(page, 'karte'); await zuSeite(page, 'ich');
+  pruef('Sicherung: alte Sicherung mit neuen Touren erinnert', await page.isVisible('#sicherungMahnung') && (await page.textContent('#sicherungMahnung')).includes('vor 30 Tagen') && (await page.textContent('#sicherungMahnung')).includes('seitdem neu'), await page.textContent('#sicherungMahnung'));
+  await page.click('#bMahnungSpaeter');
+  await zuSeite(page, 'karte'); await zuSeite(page, 'ich');
+  pruef('Sicherung: „Später“ blendet den Hinweis aus', await page.isHidden('#sicherungMahnung'));
+  await page.evaluate((m) => { localStorage.setItem('gug.sicherungZuletzt', m); localStorage.removeItem('gug.sicherungSpaeter'); }, sichMerk);
+  await zuSeite(page, 'daten');
   await sich.saveAs(sichPfad);
   // ZIP: sicherung.json und je Foto eine Bilddatei unter fotos/
   const sichZip = RR.zipLesen(new Uint8Array(fs.readFileSync(sichPfad)));
